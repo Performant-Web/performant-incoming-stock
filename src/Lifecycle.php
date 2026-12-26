@@ -1,0 +1,183 @@
+<?php
+/**
+ * Activation, deactivation and the database schema (SPEC §9 Data, §11, §14).
+ *
+ * @package Performant\IncomingStock
+ */
+
+namespace Performant\IncomingStock;
+
+use WP_Error;
+use WP_Site;
+
+/**
+ * Creates the shipments and lines tables and records the schema version. The only class that names the tables.
+ */
+final class Lifecycle {
+
+	/**
+	 * Schema version. Raise it when the tables change; ensure() then runs install() again.
+	 */
+	public const DB_VERSION = '1';
+
+	/**
+	 * Option holding the installed schema version (autoloaded, tiny).
+	 */
+	public const VERSION_OPTION = 'perfinc_db_version';
+
+	/**
+	 * Hook the upgrade check and new-site setup.
+	 */
+	public static function register(): void {
+		add_action( 'admin_init', array( self::class, 'run_ensure' ) );
+		add_action( 'wp_initialize_site', array( self::class, 'initialize_site' ), 20 );
+	}
+
+	/**
+	 * Name of the shipments table for the current site.
+	 */
+	public static function shipments_table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'perfinc_shipments';
+	}
+
+	/**
+	 * Name of the lines table for the current site.
+	 */
+	public static function lines_table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'perfinc_lines';
+	}
+
+	/**
+	 * Activation hook. On network activation, set up every site.
+	 *
+	 * @param bool $network_wide Whether activated for the whole network.
+	 */
+	public static function activate( $network_wide = false ): void {
+		if ( $network_wide && is_multisite() ) {
+			$sites = get_sites(
+				array(
+					'fields' => 'ids',
+					'number' => 0,
+				)
+			);
+			foreach ( $sites as $site_id ) {
+				switch_to_blog( (int) $site_id );
+				self::install();
+				restore_current_blog();
+			}
+			return;
+		}
+		self::install();
+	}
+
+	/**
+	 * Deactivation hook. Keeps every table and option (SPEC §14).
+	 */
+	public static function deactivate(): void {
+		// Nothing to remove yet; the rollover unschedule lands with its component.
+	}
+
+	/**
+	 * Set up a site created while the plugin is network-active.
+	 *
+	 * @param WP_Site $site The new site.
+	 */
+	public static function initialize_site( $site ): void {
+		if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		if ( ! is_plugin_active_for_network( plugin_basename( PERFINC_FILE ) ) ) {
+			return;
+		}
+		switch_to_blog( (int) $site->blog_id );
+		self::install();
+		restore_current_blog();
+	}
+
+	/**
+	 * Action callback for ensure(), which returns a result actions can't use.
+	 */
+	public static function run_ensure(): void {
+		self::ensure();
+	}
+
+	/**
+	 * Re-run install() when the stored version is missing or older. Reads one autoloaded option otherwise.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function ensure() {
+		$stored = get_option( self::VERSION_OPTION, '0' );
+		if ( version_compare( (string) $stored, self::DB_VERSION, '>=' ) ) {
+			return true;
+		}
+		return self::install();
+	}
+
+	/**
+	 * Whether a table exists. DESCRIBE rather than SHOW TABLES, so it also sees the temporary tables of the test suite.
+	 *
+	 * @param string $table Full table name from shipments_table() or lines_table().
+	 */
+	public static function table_exists( string $table ): bool {
+		global $wpdb;
+		$suppress = $wpdb->suppress_errors( true );
+		$result   = $wpdb->query( $wpdb->prepare( 'DESCRIBE %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A schema check, never cached.
+		$wpdb->suppress_errors( $suppress );
+		return false !== $result;
+	}
+
+	/**
+	 * Create or update the tables, then record the version. Safe to run again.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function install() {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$charset  = $wpdb->get_charset_collate();
+		$shipment = self::shipments_table();
+		$lines    = self::lines_table();
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.SchemaChange -- dbDelta() creating our own tables is the point.
+		dbDelta(
+			"CREATE TABLE {$shipment} (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  supplier VARCHAR(100) NOT NULL DEFAULT '',
+  expected DATE NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'open',
+  created DATETIME NOT NULL,
+  PRIMARY KEY  (id),
+  KEY status_expected (status,expected)
+) {$charset};"
+		);
+		dbDelta(
+			"CREATE TABLE {$lines} (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  shipment_id BIGINT UNSIGNED NOT NULL,
+  product_id BIGINT UNSIGNED NOT NULL,
+  qty INT UNSIGNED NOT NULL,
+  received INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  UNIQUE KEY shipment_product (shipment_id,product_id),
+  KEY product_shipment (product_id,shipment_id)
+) {$charset};"
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.SchemaChange
+
+		foreach ( array( $shipment, $lines ) as $table ) {
+			if ( ! self::table_exists( $table ) ) {
+				return new WP_Error(
+					'perfinc_no_table',
+					__( 'The plugin could not create its tables. Check that the database user can create tables, then deactivate and activate the plugin.', 'performant-incoming-stock' )
+				);
+			}
+		}
+
+		update_option( self::VERSION_OPTION, self::DB_VERSION, true );
+		return true;
+	}
+}
