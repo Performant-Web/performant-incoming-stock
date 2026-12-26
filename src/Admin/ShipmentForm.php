@@ -7,6 +7,7 @@
 
 namespace Performant\IncomingStock\Admin;
 
+use Performant\IncomingStock\CachePurge;
 use Performant\IncomingStock\DateRules;
 use Performant\IncomingStock\ProductKinds;
 use Performant\IncomingStock\ShipmentRules;
@@ -55,11 +56,16 @@ final class ShipmentForm {
 		if ( is_wp_error( $clean ) ) {
 			self::note_error( $state, $clean, (bool) $lines['bad_rows'] );
 		}
+		$result = null;
 		if ( ! self::has_errors( $state ) ) {
 			$result = $id ? Shipments::update( $id, $state['supplier'], $state['expected'], $lines['pairs'] ) : Shipments::create( $state['supplier'], $state['expected'], $lines['pairs'] );
 			if ( is_wp_error( $result ) ) {
 				$state['errors']['general'] = $result->get_error_message();
 			}
+		}
+		if ( ! self::has_errors( $state ) && isset( $result ) ) {
+			$saved_id = $id ? $id : (int) ( is_int( $result ) ? $result : 0 );
+			CachePurge::after_change( array_merge( CachePurge::shipment_products( $saved_id ), array_map( 'intval', array_column( $existing['lines'] ?? array(), 'product_id' ) ) ) );
 		}
 		if ( self::has_errors( $state ) ) {
 			set_transient( self::transient_key(), $state, 300 );
@@ -80,6 +86,9 @@ final class ShipmentForm {
 		check_admin_referer( 'perfinc_cancel_' . $id );
 		self::require_capability();
 		$result = null === Shipments::get( $id ) ? new WP_Error( 'perfinc_missing' ) : Shipments::cancel( $id );
+		if ( ! is_wp_error( $result ) ) {
+			CachePurge::after_change( CachePurge::shipment_products( $id ) );
+		}
 		self::go( array( 'notice' => is_wp_error( $result ) ? self::notice_for( $result ) : 'cancelled' ) );
 	}
 
@@ -90,7 +99,11 @@ final class ShipmentForm {
 		$id = self::id_from_request();
 		check_admin_referer( 'perfinc_delete_' . $id );
 		self::require_capability();
-		$result = null === Shipments::get( $id ) ? new WP_Error( 'perfinc_missing' ) : Shipments::delete( $id );
+		$products = CachePurge::shipment_products( $id );
+		$result   = null === Shipments::get( $id ) ? new WP_Error( 'perfinc_missing' ) : Shipments::delete( $id );
+		if ( ! is_wp_error( $result ) ) {
+			CachePurge::after_change( $products );
+		}
 		self::go( array( 'notice' => is_wp_error( $result ) ? self::notice_for( $result ) : 'deleted' ) );
 	}
 

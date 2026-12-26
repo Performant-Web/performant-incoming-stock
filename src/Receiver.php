@@ -48,6 +48,7 @@ final class Receiver {
 		}
 		Shipments::mark_received_if_full( $ids[0] );
 		Events::record( 'receive', 'received', 'ok', self::data( $line_id, $ids, $n ) );
+		CachePurge::after_change( array( $ids[1] ) );
 		do_action( 'perfinc_received', $ids[0], $ids[1], $n );
 		return self::result( 'received', $ids[0], $ids[1], $n );
 	}

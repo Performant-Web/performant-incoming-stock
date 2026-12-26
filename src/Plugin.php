@@ -29,6 +29,7 @@ final class Plugin {
 		self::$booted = true;
 
 		Lifecycle::register();
+		CachePurge::register();
 
 		if ( is_admin() ) {
 			Admin\Screen::register();
