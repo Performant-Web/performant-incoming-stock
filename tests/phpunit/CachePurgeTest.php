@@ -207,12 +207,16 @@ class CachePurgeTest extends WP_UnitTestCase {
 		foreach ( $queued as $action_id ) {
 			$args[] = \ActionScheduler::store()->fetch_action( $action_id )->get_args()[0];
 		}
-		$this->assertSame( array_slice( $ids, 20 ), array_merge( ...$args ) );
+		// The queue may return the two chunks in either order; the ids are what matter.
+		$queued_ids = array_merge( ...$args );
+		sort( $queued_ids );
+		$this->assertSame( array_slice( $ids, 20 ), $queued_ids );
 
 		$this->changed = array();
 		foreach ( $args as $chunk ) {
 			do_action( 'perfinc_purge', $chunk );
 		}
+		sort( $this->changed );
 		$this->assertSame( array_slice( $ids, 20 ), $this->changed );
 	}
 
