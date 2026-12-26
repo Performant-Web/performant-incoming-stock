@@ -85,6 +85,23 @@ class DateRulesTest extends WP_UnitTestCase {
 		$this->assertSame( '2027-01-15', DateRules::today( gmmktime( 11, 30, 0, 1, 15, 2027 ) ) );
 	}
 
+	/**
+	 * 2027-03-14 is a daylight-saving day in Toronto (EDT, UTC-4 from 02:00). 23:59 local is 03:59 UTC on the 15th,
+	 * and 00:01 local on the 15th is 04:01 UTC, so a UTC clock would move the day at the wrong minute.
+	 */
+	public function test_the_date_changes_at_local_midnight_not_utc() {
+		update_option( 'timezone_string', 'America/Toronto' );
+		$line = $this->line( '2027-03-14' );
+
+		$at_2359 = DateRules::today( gmmktime( 3, 59, 0, 3, 15, 2027 ) );
+		$this->assertSame( '2027-03-14', $at_2359 );
+		$this->assertSame( '2027-03-14', DateRules::date_for( array( $line ), $at_2359 ) );
+
+		$at_0001 = DateRules::today( gmmktime( 4, 1, 0, 3, 15, 2027 ) );
+		$this->assertSame( '2027-03-15', $at_0001 );
+		$this->assertNull( DateRules::date_for( array( $line ), $at_0001 ) );
+	}
+
 	public function test_a_line_for_the_local_day_is_shown_in_each_zone() {
 		$now   = gmmktime( 11, 30, 0, 1, 15, 2027 );
 		$lines = array( $this->line( '2027-01-16' ), $this->line( '2027-01-15' ) );

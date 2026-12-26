@@ -142,6 +142,54 @@ class ReceiverTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->received( $ship ) );
 	}
 
+	/**
+	 * F3: a variation whose parent is deleted is "product missing"; the other line on the shipment still receives.
+	 */
+	public function test_variation_whose_parent_is_deleted(): void {
+		$parent = new \WC_Product_Variable();
+		$parent->set_manage_stock( true );
+		$parent->set_stock_quantity( 5 );
+		$parent->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_manage_stock( false );
+		$variation->save();
+		$other = $this->product( true, 2 );
+		$ship  = Shipments::create(
+			'A',
+			'2030-01-01',
+			array(
+				array( $variation->get_id(), 10 ),
+				array( $other->get_id(), 10 ),
+			)
+		);
+		$lines = Shipments::get( $ship )['lines'];
+		wp_delete_post( $parent->get_id(), true );
+		$this->assertSame( 'product-missing', Receiver::receive_line( $lines[0]['id'], 0, 10 )['code'] );
+		$this->assertSame( 0, $this->received( $ship ) );
+		$this->assertSame( 'received', Receiver::receive_line( $lines[1]['id'], 0, 10 )['code'] );
+		$this->assertSame( 12, $this->stock( $other->get_id() ) );
+		$this->assertSame( 'open', Shipments::get( $ship )['status'] );
+	}
+
+	/**
+	 * A trashed parent is not "no longer exists": the variation still receives (F3 means deleted, not trashed).
+	 */
+	public function test_variation_whose_parent_is_trashed_still_receives(): void {
+		$parent = new \WC_Product_Variable();
+		$parent->set_manage_stock( true );
+		$parent->set_stock_quantity( 5 );
+		$parent->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_manage_stock( false );
+		$variation->save();
+		list( $ship, $line ) = $this->line( $variation->get_id() );
+		wp_trash_post( $parent->get_id() );
+		$this->assertSame( 'received', Receiver::receive_line( $line, 0, 10 )['code'] );
+		$this->assertSame( 10, $this->received( $ship ) );
+	}
+
 	public function test_stock_failure_sets_line_back(): void {
 		$p                   = $this->product();
 		list( $ship, $line ) = $this->line( $p->get_id() );
