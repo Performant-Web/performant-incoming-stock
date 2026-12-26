@@ -30,6 +30,7 @@ final class Plugin {
 
 		Lifecycle::register();
 		CachePurge::register();
+		Jobs\RolloverJob::register();
 
 		if ( is_admin() ) {
 			Admin\Screen::register();

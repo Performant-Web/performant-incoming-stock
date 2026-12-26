@@ -76,7 +76,7 @@ final class Lifecycle {
 	 * Deactivation hook. Keeps every table and option (SPEC §14).
 	 */
 	public static function deactivate(): void {
-		// Nothing to remove yet; the rollover unschedule lands with its component.
+		Jobs\RolloverJob::unschedule();
 	}
 
 	/**
@@ -111,6 +111,7 @@ final class Lifecycle {
 	public static function ensure() {
 		$stored = get_option( self::VERSION_OPTION, '0' );
 		if ( version_compare( (string) $stored, self::DB_VERSION, '>=' ) ) {
+			Jobs\RolloverJob::ensure_scheduled();
 			return true;
 		}
 		return self::install();
@@ -178,6 +179,7 @@ final class Lifecycle {
 		}
 
 		update_option( self::VERSION_OPTION, self::DB_VERSION, true );
+		Jobs\RolloverJob::ensure_scheduled();
 		return true;
 	}
 }

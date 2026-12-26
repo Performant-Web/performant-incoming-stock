@@ -122,7 +122,8 @@ class LifecycleTest extends WP_UnitTestCase {
 		get_option( Lifecycle::VERSION_OPTION );
 		$before = $wpdb->num_queries;
 		$this->assertTrue( Lifecycle::ensure() );
-		$this->assertSame( $before, $wpdb->num_queries );
+		// Only the check that the rollover is still scheduled (activate() scheduled it), never a schema query.
+		$this->assertLessThanOrEqual( $before + 2, $wpdb->num_queries );
 	}
 
 	public function test_deactivate_keeps_tables_rows_and_option() {

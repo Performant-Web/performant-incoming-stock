@@ -16,3 +16,7 @@ parameters:
 		-
 			identifier: function.notFound
 			path: src/Receiver.php
+		# Action Scheduler ships with WooCommerce; Core\Jobs checks it is there before calling it.
+		-
+			identifier: function.notFound
+			path: src/Core/Jobs.php
