@@ -150,6 +150,23 @@ final class Lines {
 	}
 
 	/**
+	 * Products that may show a date today: an open line with something left, dated today or later. One query.
+	 *
+	 * @return int[]
+	 */
+	public static function showing_products(): array {
+		global $wpdb;
+		$sql  = $wpdb->prepare(
+			"SELECT DISTINCT l.product_id FROM %i l INNER JOIN %i s ON s.id = l.shipment_id WHERE s.status = 'open' AND l.received < l.qty AND s.expected >= %s",
+			Lifecycle::lines_table(),
+			Lifecycle::shipments_table(),
+			DateRules::today()
+		);
+		$rows = self::quietly( fn() => $wpdb->get_col( $sql ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
+		return array_map( 'intval', is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
 	 * The guarded receive update (SPEC §9). True only when exactly one row changed: the line still had `$seen`
 	 * received, the new total fits in `qty`, and the shipment is open (Must never 7).
 	 *
