@@ -7,6 +7,9 @@
 
 namespace Performant\IncomingStock\Tests;
 
+use Performant\IncomingStock\Admin\Screen;
+use Performant\IncomingStock\Core\Jobs;
+use Performant\IncomingStock\Jobs\RolloverJob;
 use Performant\IncomingStock\Lifecycle;
 use WP_UnitTestCase;
 
@@ -122,8 +125,22 @@ class LifecycleTest extends WP_UnitTestCase {
 		get_option( Lifecycle::VERSION_OPTION );
 		$before = $wpdb->num_queries;
 		$this->assertTrue( Lifecycle::ensure() );
-		// Only the check that the rollover is still scheduled (activate() scheduled it), never a schema query.
-		$this->assertLessThanOrEqual( $before + 2, $wpdb->num_queries );
+		// Any other admin screen adds no query at all (SPEC §10, the org frontend-zero spec).
+		$this->assertSame( $before, $wpdb->num_queries );
+	}
+
+	public function test_ensure_on_our_screen_brings_back_a_lost_rollover() {
+		Lifecycle::activate();
+		RolloverJob::unschedule();
+		$this->assertFalse( Jobs::is_scheduled( RolloverJob::HOOK ) );
+
+		Lifecycle::ensure();
+		$this->assertFalse( Jobs::is_scheduled( RolloverJob::HOOK ), 'not on another screen' );
+
+		$_GET['page'] = Screen::SLUG;
+		Lifecycle::ensure();
+		unset( $_GET['page'] );
+		$this->assertTrue( Jobs::is_scheduled( RolloverJob::HOOK ) );
 	}
 
 	public function test_deactivate_keeps_tables_rows_and_option() {

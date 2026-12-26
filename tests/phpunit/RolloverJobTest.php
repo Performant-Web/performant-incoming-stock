@@ -195,7 +195,9 @@ class RolloverJobTest extends WP_UnitTestCase {
 		$this->assertTrue( \Performant\IncomingStock\Core\Jobs::is_scheduled( RolloverJob::HOOK ) );
 		Lifecycle::deactivate();
 		$this->assertFalse( \Performant\IncomingStock\Core\Jobs::is_scheduled( RolloverJob::HOOK ) );
+		$_GET['page'] = \Performant\IncomingStock\Admin\Screen::SLUG; // The check runs on our own screen only.
 		Lifecycle::ensure();
+		unset( $_GET['page'] );
 		$this->assertTrue( \Performant\IncomingStock\Core\Jobs::is_scheduled( RolloverJob::HOOK ) );
 	}
 

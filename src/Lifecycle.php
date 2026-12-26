@@ -186,10 +186,21 @@ final class Lifecycle {
 	public static function ensure() {
 		$stored = get_option( self::VERSION_OPTION, '0' );
 		if ( version_compare( (string) $stored, self::DB_VERSION, '>=' ) ) {
-			Jobs\RolloverJob::ensure_scheduled();
+			// Asking the scheduler is a query, so only our own screen does, not every admin load (SPEC §10).
+			if ( self::on_our_screen() ) {
+				Jobs\RolloverJob::ensure_scheduled();
+			}
 			return true;
 		}
 		return self::install();
+	}
+
+	/**
+	 * Whether this admin request is for the plugin's own screen. Reads the `page` argument only to compare it.
+	 */
+	private static function on_our_screen(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only comparison, nothing is changed by it.
+		return isset( $_GET['page'] ) && Admin\Screen::SLUG === $_GET['page'];
 	}
 
 	/**
