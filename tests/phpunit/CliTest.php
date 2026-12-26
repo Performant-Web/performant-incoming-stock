@@ -104,4 +104,24 @@ class CliTest extends WP_UnitTestCase {
 			Cli::argument_error( array( 'fields' => 'id,nope' ) )
 		);
 	}
+
+	public function test_tables_error_is_null_when_the_tables_exist(): void {
+		$this->assertNull( Cli::tables_error() );
+	}
+
+	public function test_missing_shipments_table_is_an_error_with_the_fix(): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', Lifecycle::shipments_table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Simulates a missing table; restored in tear_down.
+
+		$this->assertSame(
+			"The plugin's tables are missing. Deactivate and activate the plugin to create them.",
+			Cli::tables_error()
+		);
+	}
+
+	public function tear_down(): void {
+		// Dropping a table commits the test transaction, so put the table back for the next test.
+		Lifecycle::install();
+		parent::tear_down();
+	}
 }
