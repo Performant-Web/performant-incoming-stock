@@ -216,6 +216,8 @@ class CachePurgeTest extends WP_UnitTestCase {
 		foreach ( $args as $chunk ) {
 			do_action( 'perfinc_purge', $chunk );
 		}
+		// Order is deliberately not asserted: Action Scheduler may run same-timestamp chunks in either order.
+		// The exact set of purged ids is what must hold.
 		sort( $this->changed );
 		$this->assertSame( array_slice( $ids, 20 ), $this->changed );
 	}

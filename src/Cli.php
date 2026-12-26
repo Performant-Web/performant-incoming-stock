@@ -54,12 +54,9 @@ final class Cli {
 	 */
 	public function list( array $args, array $assoc_args ): void {
 		unset( $args );
-		$error = self::argument_error( $assoc_args );
+		$error = self::argument_error( $assoc_args ) ?? self::tables_error();
 		if ( null !== $error ) {
 			WP_CLI::error( $error );
-		}
-		if ( ! Lifecycle::table_exists( Lifecycle::shipments_table() ) ) {
-			WP_CLI::error( "The plugin's tables are missing. Deactivate and activate the plugin to create them." );
 		}
 
 		$format = (string) ( $assoc_args['format'] ?? 'table' );
@@ -89,6 +86,16 @@ final class Cli {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The problem with the plugin's tables, or null when they exist. Checked after the options, so a typo reports first.
+	 */
+	public static function tables_error(): ?string {
+		if ( Lifecycle::table_exists( Lifecycle::shipments_table() ) ) {
+			return null;
+		}
+		return "The plugin's tables are missing. Deactivate and activate the plugin to create them.";
 	}
 
 	/**
