@@ -114,7 +114,7 @@ final class ShipmentFormView {
 			printf( '<p class="description">%s</p>', esc_html( $help ) );
 		}
 		if ( '' !== $error ) {
-			printf( '<p class="perfinc-error" style="color:#d63638" role="alert">%s</p>', esc_html( $error ) );
+			printf( '<p class="perfinc-error" style="color:#b32d2e" role="alert">%s</p>', esc_html( $error ) );
 		}
 		echo '</td></tr>';
 	}
@@ -139,7 +139,7 @@ final class ShipmentFormView {
 	 */
 	private static function line_row( array $row ): void {
 		$product = $row['product'] ? wc_get_product( (int) $row['product'] ) : false;
-		echo '<tr><td><select class="wc-product-search" name="product[]" style="width:100%" data-action="woocommerce_json_search_products_and_variations" data-allow_clear="true" data-placeholder="' . esc_attr__( 'Search by name or SKU', 'performant-incoming-stock' ) . '">';
+		echo '<tr><td><select class="wc-product-search" name="product[]" aria-label="' . esc_attr__( 'Product', 'performant-incoming-stock' ) . '" style="width:100%" data-action="woocommerce_json_search_products_and_variations" data-allow_clear="true" data-placeholder="' . esc_attr__( 'Search by name or SKU', 'performant-incoming-stock' ) . '">';
 		if ( $product ) {
 			printf( '<option value="%d" selected>%s</option>', (int) $row['product'], esc_html( wp_strip_all_tags( $product->get_formatted_name() ) ) );
 		} elseif ( $row['product'] ) {
@@ -151,8 +151,8 @@ final class ShipmentFormView {
 			printf( '<p class="description">%s</p>', esc_html( $note ) );
 		}
 		if ( '' !== $row['error'] ) {
-			printf( '<p class="perfinc-error" style="color:#d63638" role="alert">%s</p>', esc_html( $row['error'] ) );
+			printf( '<p class="perfinc-error" style="color:#b32d2e" role="alert">%s</p>', esc_html( $row['error'] ) );
 		}
-		printf( '</td><td><input type="text" inputmode="numeric" name="qty[]" class="small-text" value="%s"></td></tr>', esc_attr( (string) $row['qty'] ) );
+		printf( '</td><td><input type="text" inputmode="numeric" name="qty[]" aria-label="%s" class="small-text" value="%s"></td></tr>', esc_attr__( 'Quantity', 'performant-incoming-stock' ), esc_attr( (string) $row['qty'] ) );
 	}
 }

@@ -65,7 +65,8 @@ final class StatusHeader {
 		echo '<h2>' . esc_html__( 'Diagnostics', 'performant-incoming-stock' ) . '</h2>';
 		echo '<p>' . esc_html__( 'If you ask for help, paste this into your message.', 'performant-incoming-stock' ) . '</p>';
 		printf(
-			'<p><textarea id="perfinc-diagnostics" class="large-text code" rows="8" readonly>%s</textarea></p><p><button type="button" class="button" id="perfinc-copy" data-done="%s">%s</button></p>',
+			'<p><textarea id="perfinc-diagnostics" class="large-text code" rows="8" readonly aria-label="%s">%s</textarea></p><p><button type="button" class="button" id="perfinc-copy" data-done="%s">%s</button></p>',
+			esc_attr__( 'Diagnostics', 'performant-incoming-stock' ),
 			esc_textarea( Status::diagnostics_text() ),
 			esc_attr__( 'Copied', 'performant-incoming-stock' ),
 			esc_html__( 'Copy diagnostics', 'performant-incoming-stock' )
