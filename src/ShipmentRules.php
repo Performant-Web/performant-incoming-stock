@@ -15,6 +15,11 @@ use WP_Error;
 final class ShipmentRules {
 
 	/**
+	 * Largest quantity a line can hold: the INT UNSIGNED column's maximum (SPEC §9). Above it the database refuses the write.
+	 */
+	public const MAX_QTY = 4294967295;
+
+	/**
 	 * Check the fields and merge repeated products.
 	 *
 	 * @param string                        $supplier Supplier.
@@ -44,6 +49,9 @@ final class ShipmentRules {
 				return new WP_Error( 'perfinc_bad_qty', __( 'Each quantity must be a whole number, at least 1.', 'performant-incoming-stock' ) );
 			}
 			$merged[ $product ] = ( $merged[ $product ] ?? 0 ) + $qty;
+			if ( $merged[ $product ] > self::MAX_QTY ) {
+				return new WP_Error( 'perfinc_bad_qty', __( 'Each quantity must be a whole number, at least 1.', 'performant-incoming-stock' ) );
+			}
 		}
 		return array(
 			'supplier' => $supplier,
