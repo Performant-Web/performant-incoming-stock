@@ -73,26 +73,65 @@ class RequirementsTest extends WP_UnitTestCase {
 	}
 
 	public function test_notice_shows_woocommerce_problem_on_the_plugins_screen_only() {
-		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		if ( is_multisite() ) {
-			grant_super_admin( $admin ); // Network-activated sites: only super admins can activate plugins.
-		}
-		wp_set_current_user( $admin );
+		$this->act_as( 'administrator' );
 		add_filter( 'perfinc_woocommerce_version', '__return_null' );
 
-		set_current_screen( 'dashboard' );
-		ob_start();
-		Requirements::render_notice();
-		$this->assertSame( '', ob_get_clean() );
+		$this->assertSame( '', $this->notice_on( 'dashboard' ) );
+		$this->assertSame( '', $this->notice_on( 'woocommerce_page_perfinc' ) );
 
-		set_current_screen( 'plugins' );
-		ob_start();
-		Requirements::render_notice();
-		$html = ob_get_clean();
+		$html = $this->notice_on( 'plugins' );
 		$this->assertStringContainsString( 'data-perfinc-notice', $html );
 		$this->assertStringContainsString( 'needs WooCommerce', $html );
 
 		remove_filter( 'perfinc_woocommerce_version', '__return_null' );
 		set_current_screen( 'front' );
+	}
+
+	public function test_notice_is_hidden_from_users_who_cannot_activate_plugins() {
+		$this->act_as( 'editor' );
+		add_filter( 'perfinc_woocommerce_version', '__return_null' );
+
+		$this->assertSame( '', $this->notice_on( 'plugins' ) );
+
+		remove_filter( 'perfinc_woocommerce_version', '__return_null' );
+		set_current_screen( 'front' );
+	}
+
+	public function test_old_woocommerce_notice_names_the_required_and_running_versions() {
+		$this->act_as( 'administrator' );
+		add_filter( 'perfinc_woocommerce_version', static fn () => '11.1.0' );
+
+		$html = $this->notice_on( 'plugins' );
+		$this->assertStringContainsString( 'needs WooCommerce 11.2 or later', $html );
+		$this->assertStringContainsString( '11.1.0', $html );
+
+		remove_all_filters( 'perfinc_woocommerce_version' );
+		set_current_screen( 'front' );
+	}
+
+	/**
+	 * Log in as a user of the given role; on multisite, super admin, since only super admins activate plugins there.
+	 *
+	 * @param string $role WordPress role.
+	 */
+	private function act_as( $role ) {
+		$user = self::factory()->user->create( array( 'role' => $role ) );
+		if ( 'administrator' === $role && is_multisite() ) {
+			grant_super_admin( $user ); // Network-activated sites: only super admins can activate plugins.
+		}
+		wp_set_current_user( $user );
+	}
+
+	/**
+	 * The notice HTML rendered on the given admin screen.
+	 *
+	 * @param string $screen Screen id.
+	 * @return string
+	 */
+	private function notice_on( $screen ) {
+		set_current_screen( $screen );
+		ob_start();
+		Requirements::render_notice();
+		return (string) ob_get_clean();
 	}
 }
