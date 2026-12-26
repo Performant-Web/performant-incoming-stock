@@ -90,6 +90,11 @@ final class ExpectedLine {
 	private static function load( int $product_id ): void {
 		$ids     = array( $product_id );
 		$product = wc_get_product( $product_id );
+		// A deleted product cannot be received (Receiver reports "product missing"), so it shows no date.
+		if ( ! $product ) {
+			self::$dates[ $product_id ] = null;
+			return;
+		}
 		if ( $product instanceof \WC_Product_Variation && $product->get_parent_id() ) {
 			$parent = wc_get_product( $product->get_parent_id() );
 			if ( $parent instanceof \WC_Product ) {

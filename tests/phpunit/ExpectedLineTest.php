@@ -116,6 +116,40 @@ class ExpectedLineTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'perfinc-expected', $html[ $kids[1] ] );
 	}
 
+	/**
+	 * A variation whose parent was deleted shows no date and prints nothing.
+	 */
+	public function test_variation_whose_parent_is_deleted_shows_nothing(): void {
+		$parent = new \WC_Product_Variable();
+		$parent->set_name( 'DP' );
+		$parent->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_stock_status( 'outofstock' );
+		$variation->save();
+		$this->ship( $variation->get_id(), 4 );
+		$this->assertSame( gmdate( 'Y-m-d', time() + 4 * DAY_IN_SECONDS ), perfinc_expected_date( $variation->get_id() ) );
+		wp_delete_post( $parent->get_id(), true );
+		ExpectedLine::reset();
+		$this->assertNull( perfinc_expected_date( $variation->get_id() ) );
+		$this->assertStringNotContainsString( 'perfinc-expected', $this->html( $variation ) );
+	}
+
+	/**
+	 * When the earlier of two open shipments is cancelled, the later one's date is the one shown.
+	 */
+	public function test_cancelling_the_earlier_shipment_shows_the_later_date(): void {
+		$product = $this->product();
+		$first   = Shipments::create( 'S1', '2099-05-01', array( array( $product->get_id(), 5 ) ) );
+		Shipments::create( 'S2', '2099-06-01', array( array( $product->get_id(), 5 ) ) );
+		ExpectedLine::reset();
+		$this->assertSame( '2099-05-01', perfinc_expected_date( $product->get_id() ) );
+		Shipments::cancel( $first );
+		ExpectedLine::reset();
+		$this->assertSame( '2099-06-01', perfinc_expected_date( $product->get_id() ) );
+		$this->assertStringContainsString( esc_html( wp_date( get_option( 'date_format' ), strtotime( '2099-06-01 12:00 ' . wp_timezone_string() ) ) ), $this->html( $product ) );
+	}
+
 	public function test_function_and_filters(): void {
 		$product = $this->product();
 		$this->assertNull( perfinc_expected_date( $product->get_id() ) );
