@@ -164,8 +164,9 @@ final class ShipmentsTable extends \WP_List_Table {
 		$link    = sprintf( '<strong><a href="%s">#%d</a></strong>', $url, $id );
 		$actions = array( $action => sprintf( '<a href="%s">%s</a>', $url, esc_html( $label ) ) );
 		if ( $open ) {
-			$cancel            = wp_nonce_url( admin_url( 'admin-post.php?action=perfinc_cancel&id=' . $id ), 'perfinc_cancel_' . $id );
-			$actions['cancel'] = sprintf( '<a href="%s">%s</a>', esc_url( $cancel ), esc_html__( 'Cancel', 'performant-incoming-stock' ) );
+			$actions['receive'] = self::receive_link( $id );
+			$cancel             = wp_nonce_url( admin_url( 'admin-post.php?action=perfinc_cancel&id=' . $id ), 'perfinc_cancel_' . $id );
+			$actions['cancel']  = sprintf( '<a href="%s">%s</a>', esc_url( $cancel ), esc_html__( 'Cancel', 'performant-incoming-stock' ) );
 		}
 		if ( 0 === (int) $item['units_received'] ) {
 			$delete_args       = array(
@@ -175,6 +176,21 @@ final class ShipmentsTable extends \WP_List_Table {
 			$actions['delete'] = sprintf( '<a href="%s">%s</a>', esc_url( Screen::url( $delete_args ) ), esc_html__( 'Delete', 'performant-incoming-stock' ) );
 		}
 		return $link . $this->row_actions( $actions );
+	}
+
+	/**
+	 * The Receive row action.
+	 *
+	 * @param int $id Shipment ID.
+	 */
+	private static function receive_link( int $id ): string {
+		$url = Screen::url(
+			array(
+				'action' => 'receive',
+				'id'     => $id,
+			)
+		);
+		return sprintf( '<a href="%s">%s</a>', esc_url( $url ), esc_html__( 'Receive', 'performant-incoming-stock' ) );
 	}
 
 	/**
