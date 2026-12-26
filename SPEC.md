@@ -169,7 +169,7 @@ Roles: `manage_woocommerce` (administrator, shop_manager) records and receives. 
 
 ## 9. Design
 
-- **Components** (13, one job each; CORE excluded): `Lifecycle` (activation, tables, migrations, uninstall), `Shipments` (the shipment table: insert, update, status), `Lines` (the line table, including the guarded receive update), `ShipmentRules` (pure: validates a shipment's fields, merges repeated products, plans what an edit may change), `DateRules` (pure: which date, if any, a product shows today, given lines, status and the store's date), `Receiver` (validates a receive, calls WooCommerce's increase function once), `Display\ExpectedLine` (the front-end line and the variation data), `CachePurge` (the one purge method), `Jobs\RolloverJob` (CORE C5; purges products whose date ended), `Admin\Screen` (list, status header), `Admin\ShipmentForm` (add, edit, confirm, handlers on `admin-post.php`), `Status` (header, Site Health, diagnostics content), `Cli`.
+- **Components** (15, one job each; CORE excluded): `Lifecycle` (activation, tables, migrations, uninstall), `Shipments` (the shipment table: insert, update, status), `Lines` (the line table, including the guarded receive update), `ShipmentRules` (pure: validates a shipment's fields, merges repeated products, plans what an edit may change), `DateRules` (pure: which date, if any, a product shows today, given lines, status and the store's date), `Receiver` (validates a receive, calls WooCommerce's increase function once), `Display\ExpectedLine` (the front-end line and the variation data), `CachePurge` (the one purge method), `Jobs\RolloverJob` (CORE C5; purges products whose date ended), `Admin\Screen` (list, status header), `Admin\ShipmentForm` (add, edit and cancel/delete handlers on `admin-post.php`), `Admin\ShipmentFormView` (prints the form, the read-only shipment and the delete confirm page), `ProductKinds` (which products a line may hold, and the F5 note beside each), `Status` (header, Site Health, diagnostics content), `Cli`.
 - **CORE:** C1 (WooCommerce requirement, HPOS declaration), C2, C3, C5, C6, C8, C12, C13. C4 and C7 are not used.
 - **Data.**
 
@@ -202,7 +202,8 @@ Table `{prefix}perfinc_lines`: `id` BIGINT UNSIGNED auto-increment primary key; 
 | `src/CachePurge.php` | F3, F4 | shop_manager |
 | `src/Jobs/RolloverJob.php` | F4, F6 | administrator |
 | `src/Admin/Screen.php` | F1, F6 | shop_manager, editor (403) |
-| `src/Admin/ShipmentForm.php` | F1, F3, F4, F5 | shop_manager, editor (403) |
+| `src/Admin/ShipmentForm.php`, `src/Admin/ShipmentFormView.php` | F1, F3, F4, F5 | shop_manager, editor (403) |
+| `src/ProductKinds.php` | F1, F5 | shop_manager |
 | `src/Status.php` | F6 | administrator |
 | `src/Cli.php` | F6 | administrator |
 

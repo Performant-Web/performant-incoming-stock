@@ -10,6 +10,7 @@ parameters:
 		- src
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
+		- tests/phpstan-woocommerce-stubs.php
 	ignoreErrors:
 		# WooCommerce is required at runtime (Requirements) but not analysed.
 		-
