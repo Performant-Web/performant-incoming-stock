@@ -9,7 +9,6 @@ namespace Performant\IncomingStock\Admin;
 
 use Performant\IncomingStock\CachePurge;
 use Performant\IncomingStock\DateRules;
-use Performant\IncomingStock\ProductKinds;
 use Performant\IncomingStock\ShipmentRules;
 use Performant\IncomingStock\Shipments;
 use WP_Error;
@@ -50,24 +49,24 @@ final class ShipmentForm {
 				'general'  => '',
 			),
 		);
-		$lines = self::check_rows( $state, $existing['lines'] ?? array() );
+		$lines = ShipmentRows::check_rows( $state, $existing['lines'] ?? array() );
 		$state = $lines['state'];
 		$clean = ShipmentRules::validate( $state['supplier'], $state['expected'], $lines['pairs'] );
 		if ( is_wp_error( $clean ) ) {
-			self::note_error( $state, $clean, (bool) $lines['bad_rows'] );
+			ShipmentRows::note_error( $state, $clean, (bool) $lines['bad_rows'] );
 		}
 		$result = null;
-		if ( ! self::has_errors( $state ) ) {
+		if ( ! ShipmentRows::has_errors( $state ) ) {
 			$result = $id ? Shipments::update( $id, $state['supplier'], $state['expected'], $lines['pairs'] ) : Shipments::create( $state['supplier'], $state['expected'], $lines['pairs'] );
 			if ( is_wp_error( $result ) ) {
 				$state['errors']['general'] = $result->get_error_message();
 			}
 		}
-		if ( ! self::has_errors( $state ) && isset( $result ) ) {
+		if ( ! ShipmentRows::has_errors( $state ) && isset( $result ) ) {
 			$saved_id = $id ? $id : (int) ( is_int( $result ) ? $result : 0 );
 			CachePurge::after_change( array_merge( CachePurge::shipment_products( $saved_id ), array_map( 'intval', array_column( $existing['lines'] ?? array(), 'product_id' ) ) ) );
 		}
-		if ( self::has_errors( $state ) ) {
+		if ( ShipmentRows::has_errors( $state ) ) {
 			set_transient( self::transient_key(), $state, 300 );
 			self::go( $id ? self::edit_args( $id ) : array( 'action' => 'add' ) );
 		}
@@ -135,7 +134,7 @@ final class ShipmentForm {
 			$state['supplier'] = (string) $saved['supplier'];
 			$state['expected'] = (string) $saved['expected'];
 			foreach ( $saved['lines'] as $line ) {
-				$state['rows'][] = self::row( (int) $line['product_id'], (string) $line['qty'], (int) $line['received'] );
+				$state['rows'][] = ShipmentRows::row( (int) $line['product_id'], (string) $line['qty'], (int) $line['received'] );
 			}
 		}
 		return $state;
@@ -153,114 +152,10 @@ final class ShipmentForm {
 		foreach ( $products as $i => $product ) {
 			$qty = $qtys[ $i ] ?? '';
 			if ( '' !== $product || '' !== $qty ) {
-				$rows[] = self::row( (int) ( preg_match( '/^\d{1,18}$/', $product ) ? $product : 0 ), $qty, 0 );
+				$rows[] = ShipmentRows::row( (int) ( preg_match( '/^\d{1,18}$/', $product ) ? $product : 0 ), $qty, 0 );
 			}
 		}
 		return $rows;
-	}
-
-	/**
-	 * Put a message on each row that has a problem.
-	 *
-	 * @param array<string, mixed>                  $state    Form state.
-	 * @param array<int, array<string, int|string>> $existing Lines already on the shipment.
-	 * @return array{state: array<string, mixed>, pairs: array<int, array<int, mixed>>, bad_rows: int}
-	 */
-	private static function check_rows( array $state, array $existing ): array {
-		$saved  = array_column( $existing, null, 'product_id' );
-		$totals = array();
-		foreach ( $state['rows'] as $row ) {
-			if ( preg_match( '/^\d{1,10}$/', (string) $row['qty'] ) ) {
-				$totals[ $row['product'] ] = ( $totals[ $row['product'] ] ?? 0 ) + (int) $row['qty'];
-			}
-		}
-		$pairs = array();
-		$bad   = 0;
-		foreach ( $state['rows'] as $i => $row ) {
-			$message = self::row_problem( $row, $saved, $totals );
-			if ( '' !== $message ) {
-				$state['rows'][ $i ]['error'] = $message;
-				++$bad;
-			} else {
-				$pairs[] = array( $row['product'], $row['qty'] );
-			}
-		}
-		foreach ( $saved as $product_id => $line ) {
-			if ( (int) $line['received'] > 0 && ! isset( $totals[ $product_id ] ) && ! $bad ) {
-				$state['errors']['general'] = __( "This line has receipts and can't be removed.", 'performant-incoming-stock' );
-			}
-		}
-		return array(
-			'state'    => $state,
-			'pairs'    => $pairs,
-			'bad_rows' => $bad,
-		);
-	}
-
-	/**
-	 * What is wrong with one row, or ''.
-	 *
-	 * @param array<string, mixed>                         $row    Row.
-	 * @param array<int|string, array<string, int|string>> $saved  Saved lines by product ID.
-	 * @param array<int, int>                              $totals Posted quantity per product.
-	 */
-	private static function row_problem( array $row, array $saved, array $totals ): string {
-		if ( $row['product'] < 1 ) {
-			return __( 'Choose a product.', 'performant-incoming-stock' );
-		}
-		if ( ! preg_match( '/^\d{1,10}$/', (string) $row['qty'] ) || (int) $row['qty'] < 1 ) {
-			return __( 'Enter a whole number, 1 or more.', 'performant-incoming-stock' );
-		}
-		$line = $saved[ $row['product'] ] ?? null;
-		if ( $line && $totals[ $row['product'] ] < (int) $line['received'] ) {
-			/* translators: %d: units already received. */
-			return sprintf( __( "You can't set this below the %d already received.", 'performant-incoming-stock' ), (int) $line['received'] );
-		}
-		return $line ? '' : (string) ProductKinds::refusal( $row['product'] );
-	}
-
-	/**
-	 * Put the rules' error on the field it belongs to.
-	 *
-	 * @param array<string, mixed> $state    Form state, changed.
-	 * @param WP_Error             $error    From ShipmentRules::validate().
-	 * @param bool                 $row_errs Whether rows already carry messages.
-	 */
-	private static function note_error( array &$state, WP_Error $error, bool $row_errs ): void {
-		$field = array(
-			'perfinc_bad_supplier' => 'supplier',
-			'perfinc_bad_date'     => 'expected',
-		)[ $error->get_error_code() ] ?? 'general';
-		if ( 'general' === $field && $row_errs ) {
-			return;
-		}
-		$state['errors'][ $field ] = $error->get_error_message();
-	}
-
-	/**
-	 * Whether the state carries any message.
-	 *
-	 * @param array<string, mixed> $state Form state.
-	 */
-	private static function has_errors( array $state ): bool {
-		return '' !== implode( '', $state['errors'] ) || '' !== implode( '', array_column( $state['rows'], 'error' ) );
-	}
-
-	/**
-	 * A form row.
-	 *
-	 * @param int    $product  Product ID.
-	 * @param string $qty      Quantity as typed.
-	 * @param int    $received Units received.
-	 * @return array<string, mixed>
-	 */
-	private static function row( int $product, string $qty, int $received ): array {
-		return array(
-			'product'  => $product,
-			'qty'      => $qty,
-			'received' => $received,
-			'error'    => '',
-		);
 	}
 
 	/**

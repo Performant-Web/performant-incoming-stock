@@ -13,6 +13,11 @@ Record a shipment on its way. Sold-out products show "expected on" its date, and
 
 Performant Incoming Stock is in development and not yet released.
 
+* Record a shipment: supplier name, expected date, products and quantities.
+* Shoppers see "Expected on <date>" on a sold-out product while an open shipment has a future date.
+* Receiving a shipment adds what arrived to stock, with WooCommerce's own stock increase.
+* Cancel a shipment, or delete it if nothing has been received.
+
 == Privacy ==
 
 Performant Incoming Stock stores no personal data. It keeps a list of incoming shipments (a supplier's business name, an expected date, products and quantities) and shows shoppers the date a sold-out product is expected. It sets no cookies, sends no email and makes no request to any other site.
