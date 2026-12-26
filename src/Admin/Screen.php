@@ -26,6 +26,7 @@ final class Screen {
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ), 20 );
+		add_action( 'admin_post_perfinc_keep_data', array( self::class, 'save_keep_data' ) );
 		ShipmentForm::register();
 		ReceiveForm::register();
 	}
@@ -126,6 +127,7 @@ final class Screen {
 			'not_open'     => __( 'Only an open shipment can be changed or cancelled.', 'performant-incoming-stock' ),
 			'missing'      => __( 'That shipment no longer exists.', 'performant-incoming-stock' ),
 			'failed'       => __( 'The change could not be made. Try again.', 'performant-incoming-stock' ),
+			'keep_saved'   => __( 'Saved.', 'performant-incoming-stock' ),
 		);
 		foreach ( ReceiveForm::notices() as $note ) {
 			printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $note[0] ), esc_html( $note[1] ) );
@@ -134,7 +136,7 @@ final class Screen {
 		if ( ! isset( $messages[ $code ] ) ) {
 			return;
 		}
-		$class = in_array( $code, array( 'saved', 'cancelled', 'deleted' ), true ) ? 'notice-success' : 'notice-error';
+		$class = in_array( $code, array( 'saved', 'cancelled', 'deleted', 'keep_saved' ), true ) ? 'notice-success' : 'notice-error';
 		$text  = $messages[ $code ];
 		if ( 'saved' === $code && isset( $_GET['passed'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			$text .= ' ' . __( 'This date has passed; shoppers will see nothing until it is changed', 'performant-incoming-stock' );
@@ -161,5 +163,40 @@ final class Screen {
 		echo '<form method="get"><input type="hidden" name="page" value="' . esc_attr( self::SLUG ) . '">';
 		$table->display();
 		echo '</form>';
+		self::render_keep_data();
+	}
+
+	/**
+	 * Print the "Keep data" tick, for users who may delete plugins only (SPEC §9 Admin UI, §14).
+	 */
+	public static function render_keep_data(): void {
+		if ( ! current_user_can( 'delete_plugins' ) ) {
+			return;
+		}
+		echo '<h2>' . esc_html__( 'When the plugin is deleted', 'performant-incoming-stock' ) . '</h2>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="perfinc_keep_data">';
+		wp_nonce_field( 'perfinc_keep_data' );
+		printf(
+			'<p><label><input type="checkbox" name="perfinc_keep_data" value="1" %s> %s</label></p>',
+			checked( (bool) get_option( Lifecycle::KEEP_OPTION, false ), true, false ),
+			esc_html__( 'Keep shipments and the event log when the plugin is deleted', 'performant-incoming-stock' )
+		);
+		submit_button( __( 'Save', 'performant-incoming-stock' ), 'secondary', 'submit', false );
+		echo '</form>';
+	}
+
+	/**
+	 * Save the "Keep data" tick (admin-post.php, action perfinc_keep_data), then go back to the screen.
+	 */
+	public static function save_keep_data(): void {
+		check_admin_referer( 'perfinc_keep_data' );
+		if ( ! current_user_can( 'delete_plugins' ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'performant-incoming-stock' ), '', array( 'response' => 403 ) );
+		}
+		$keep = ! empty( $_POST['perfinc_keep_data'] ); // phpcs:ignore WordPress.Security.NonceVerification -- Checked above.
+		update_option( Lifecycle::KEEP_OPTION, $keep ? '1' : '0', false );
+		wp_safe_redirect( self::url( array( 'notice' => 'keep_saved' ) ), 303 );
+		exit;
 	}
 }
