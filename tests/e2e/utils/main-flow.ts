@@ -1,9 +1,10 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import type { Admin, Editor, RequestUtils } from '@wordpress/e2e-test-utils-playwright';
 import { submitLoginForm } from './login';
+import { wpCli } from './debug-log';
 
-// The org pain suite's main flow (QUALITY §3): log in and edit a page in the block editor. The PR that
-// adds the plugin's screen sets OUR_SCREEN to its path (WooCommerce → Incoming Stock, §9), and the flow opens it too.
+// The org pain suite's main flow (QUALITY §3): log in and edit a page in the block editor, then do the plugin's job:
+// record a shipment, see its line on the product page, receive it, run the rollover. OUR_SCREEN is our screen's path.
 export const PLUGIN = 'performant-incoming-stock/performant-incoming-stock';
 export const OUR_SCREEN: string | null = '/wp-admin/admin.php?page=perfinc';
 
@@ -32,6 +33,60 @@ async function editPage( { page, admin, editor, requestUtils }: Fixtures, title:
 	await expect( page.locator( '.components-snackbar', { hasText: 'Page updated.' } ) ).toBeVisible();
 }
 
+let flowCount = 0;
+
+/** The shop side of the flow, on a classic theme: the dev site's block themes don't print the expected line. */
+async function shipmentFlow( { page, admin, browser, requestUtils }: Fixtures ): Promise< void > {
+	const sku = `PERFINC-FLOW-w${ test.info().workerIndex }-${ ++flowCount }`;
+	const supplier = 'Main flow supplier';
+	const product = await requestUtils.rest< { id: number; name: string; permalink: string } >( {
+		method: 'POST',
+		path: '/wc/v3/products',
+		data: { name: 'Main flow product', sku, type: 'simple', regular_price: '5', manage_stock: true, stock_quantity: 0 },
+	} );
+
+	await admin.visitAdminPage( 'admin.php', 'page=perfinc&action=add' );
+	await page.getByLabel( 'Supplier' ).fill( supplier );
+	await page.locator( '.select2-selection' ).first().click();
+	await page.locator( '.select2-search__field' ).fill( sku );
+	await page.locator( '.select2-results__option' ).first().click();
+	await page.locator( 'input[name="qty[]"]' ).first().fill( '3' );
+	await page.locator( '#perfinc-expected' ).fill( '2099-06-01' ); // A fixed future date: no clock (QUALITY §8.1 item 4).
+	await page.getByRole( 'button', { name: 'Save' } ).click();
+	await expect( page.getByText( 'Shipment saved.' ) ).toBeVisible();
+
+	const theme = wpCli( 'theme list --status=active --field=name' ).trim();
+	const classic = wpCli( 'theme list --field=name' ).split( '\n' ).map( ( name ) => name.trim() ).find( ( name ) => name === 'storefront' )
+		?? wpCli( 'theme list --field=name' ).split( '\n' ).map( ( name ) => name.trim() ).find( ( name ) => name && name !== theme );
+	try {
+		if ( classic ) {
+			wpCli( `theme activate ${ classic }` );
+		}
+		const visitor = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+		const shop = await visitor.newPage();
+		await shop.goto( product.permalink );
+		await expect( shop.locator( '.perfinc-expected' ) ).toContainText( 'Expected on' );
+		await visitor.close();
+	} finally {
+		wpCli( `theme activate ${ theme }` );
+	}
+
+	await admin.visitAdminPage( 'admin.php', 'page=perfinc' );
+	const row = page
+		.getByRole( 'row' )
+		.filter( { has: page.getByRole( 'cell', { name: supplier, exact: true } ) } )
+		.filter( { has: page.getByRole( 'cell', { name: 'Open', exact: true } ) } );
+	await expect( row ).toHaveCount( 1 );
+	await row.hover();
+	await row.getByRole( 'link', { name: 'Receive' } ).click();
+	await page.getByRole( 'button', { name: 'Next' } ).click();
+	await page.getByRole( 'button', { name: 'Confirm' } ).click();
+	await expect( page.getByText( /Added 3 to stock for Main flow product/ ) ).toBeVisible();
+
+	wpCli( `eval 'do_action( "perfinc_rollover" );'` );
+	// The product stays (the store keeps it); the received shipment is the plugin's data for uninstall to remove.
+}
+
 /** The main flow. With the plugin inactive, or before it has a screen, there is none of ours to open. */
 export async function mainFlow( fixtures: Fixtures, ourScreen = true ): Promise< void > {
 	await logIn( fixtures.browser );
@@ -39,5 +94,6 @@ export async function mainFlow( fixtures: Fixtures, ourScreen = true ): Promise<
 	if ( ourScreen && OUR_SCREEN ) {
 		const response = await fixtures.page.goto( OUR_SCREEN );
 		expect( response?.status(), 'our screen loads' ).toBe( 200 );
+		await shipmentFlow( fixtures );
 	}
 }
