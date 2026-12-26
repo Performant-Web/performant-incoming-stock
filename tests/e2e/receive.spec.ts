@@ -35,10 +35,16 @@ test( 'receives a shipment in full and the product stock rises by 10', async ( {
 	await page.getByRole( 'button', { name: 'Save' } ).click();
 	await expect( page.getByText( 'Shipment saved.' ) ).toBeVisible();
 
-	// Find the row this spec created by its own supplier, not by its position in the list.
+	// Find the open row this spec created. Earlier runs leave received shipments behind (SPEC §8 F4),
+	// so the status cell narrows the match to the one open row for this supplier.
 	await admin.visitAdminPage( 'admin.php', 'page=perfinc' );
-	const row = page.getByRole( 'row' ).filter( { has: page.getByRole( 'cell', { name: supplier, exact: true } ) } );
+	const row = page
+		.getByRole( 'row' )
+		.filter( { has: page.getByRole( 'cell', { name: supplier, exact: true } ) } )
+		.filter( { has: page.getByRole( 'cell', { name: 'Open', exact: true } ) } );
 	await expect( row ).toHaveCount( 1 );
+	// The row's shipment number (its `#<id>` link) identifies it after Confirm, when the page has moved on.
+	const shipmentNo = ( await row.getByRole( 'link', { name: /^#\d+$/ } ).textContent() ) ?? '';
 	await row.hover();
 	await row.getByRole( 'link', { name: 'Receive' } ).click();
 	await page.getByRole( 'button', { name: 'Next' } ).click();
@@ -46,7 +52,8 @@ test( 'receives a shipment in full and the product stock rises by 10', async ( {
 
 	await expect( page.getByText( /Added 10 to stock for Receive spec product/ ) ).toBeVisible();
 	await admin.visitAdminPage( 'admin.php', 'page=perfinc' );
-	await expect( page.getByRole( 'row' ).filter( { has: page.getByRole( 'cell', { name: supplier, exact: true } ) } ) ).toContainText( 'Received' );
+	const received = page.getByRole( 'row' ).filter( { has: page.getByRole( 'link', { name: shipmentNo, exact: true } ) } );
+	await expect( received ).toContainText( 'Received' );
 
 	await admin.visitAdminPage( 'post.php', `post=${ product.id }&action=edit` );
 	await expect( page.locator( '#_stock' ) ).toHaveValue( '15' );
