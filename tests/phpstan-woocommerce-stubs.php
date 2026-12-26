@@ -14,6 +14,8 @@ class WC_Product {
 	public function get_stock_managed_by_id(): int {}
 	public function managing_stock(): bool {}
 	public function get_formatted_name(): string {}
+	public function get_name(): string {}
+	public function get_sku(): string {}
 }
 
 class WC_Product_Simple extends WC_Product {}

@@ -27,6 +27,7 @@ final class Screen {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ), 20 );
 		ShipmentForm::register();
+		ReceiveForm::register();
 	}
 
 	/**
@@ -101,6 +102,8 @@ final class Screen {
 			ShipmentFormView::form( ShipmentForm::state_for( 0 ) );
 		} elseif ( $shipment && 'edit' === $action && 'open' === $shipment['status'] ) {
 			ShipmentFormView::form( ShipmentForm::state_for( $id ) );
+		} elseif ( $shipment && 'receive' === $action && 'open' === $shipment['status'] ) {
+			ReceiveForm::render( $shipment );
 		} elseif ( $shipment && 'delete' === $action ) {
 			ShipmentFormView::confirm_delete( $id );
 		} elseif ( $shipment && in_array( $action, array( 'view', 'edit' ), true ) ) {
@@ -124,7 +127,10 @@ final class Screen {
 			'missing'      => __( 'That shipment no longer exists.', 'performant-incoming-stock' ),
 			'failed'       => __( 'The change could not be made. Try again.', 'performant-incoming-stock' ),
 		);
-		$code     = isset( $_GET['notice'] ) ? sanitize_key( wp_unslash( $_GET['notice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- Shows a message only.
+		foreach ( ReceiveForm::notices() as $note ) {
+			printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $note[0] ), esc_html( $note[1] ) );
+		}
+		$code = isset( $_GET['notice'] ) ? sanitize_key( wp_unslash( $_GET['notice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- Shows a message only.
 		if ( ! isset( $messages[ $code ] ) ) {
 			return;
 		}
