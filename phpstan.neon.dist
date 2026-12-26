@@ -10,3 +10,8 @@ parameters:
 		- src
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
+	ignoreErrors:
+		# WooCommerce is required at runtime (Requirements) but not analysed.
+		-
+			identifier: function.notFound
+			path: src/Receiver.php
