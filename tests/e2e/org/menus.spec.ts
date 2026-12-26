@@ -8,7 +8,7 @@ const PLUGIN = 'performant-incoming-stock/performant-incoming-stock';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'admin.php?page=wc-admin → admin.php?page=perfinc', label: 'Incoming Stock' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );

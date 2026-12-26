@@ -30,6 +30,10 @@ final class Plugin {
 
 		Lifecycle::register();
 
+		if ( is_admin() ) {
+			Admin\Screen::register();
+		}
+
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 
