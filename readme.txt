@@ -17,4 +17,5 @@ Performant Incoming Stock is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* Requires WooCommerce 11.2 or later. If WooCommerce is missing or too old, the plugin does nothing and says so on the Plugins screen.
 * WP-CLI: `wp performant-incoming list` prints the shipments (read-only; `--status`, `--fields`, `--format`).

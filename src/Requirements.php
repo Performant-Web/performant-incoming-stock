@@ -16,6 +16,7 @@ final class Requirements {
 
 	const MIN_PHP = '8.0';
 	const MIN_WP  = '6.8';
+	const MIN_WC  = '11.2';
 
 	/**
 	 * Whether the running versions meet the minimums. No translation calls, so it is safe while plugins load.
@@ -50,16 +51,50 @@ final class Requirements {
 	}
 
 	/**
-	 * Show the unmet requirements on the Plugins screen only.
+	 * The WooCommerce version to check. Null when WooCommerce is not loaded.
+	 *
+	 * The filter is the seam tests use to force a version; it is not a public API.
+	 *
+	 * @return string|null
+	 */
+	public static function woocommerce_version() {
+		return apply_filters( 'perfinc_woocommerce_version', defined( 'WC_VERSION' ) ? WC_VERSION : null );
+	}
+
+	/**
+	 * Which WooCommerce requirement fails, as a code. Returns a code rather than a message because this runs at
+	 * plugins_loaded, before translations can load; render_notice() translates it.
+	 *
+	 * @param string|null $wc_version Running WooCommerce version, or null when WooCommerce is not loaded.
+	 * @return string 'missing', 'old', or '' when met.
+	 */
+	public static function woocommerce_problem( $wc_version ) {
+		if ( null === $wc_version || '' === $wc_version ) {
+			return 'missing';
+		}
+		return version_compare( self::release( $wc_version ), self::MIN_WC, '<' ) ? 'old' : '';
+	}
+
+	/**
+	 * Show the unmet requirements on the Plugins screen only, to users who can activate plugins.
 	 *
 	 * @return void
 	 */
 	public static function render_notice() {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( ! $screen || 'plugins' !== $screen->id ) {
+		if ( ! $screen || 'plugins' !== $screen->id || ! current_user_can( 'activate_plugins' ) ) {
 			return;
 		}
-		foreach ( self::unmet( PHP_VERSION, get_bloginfo( 'version' ) ) as $message ) {
+		$messages   = self::unmet( PHP_VERSION, get_bloginfo( 'version' ) );
+		$wc_version = self::woocommerce_version();
+		$wc_problem = self::woocommerce_problem( $wc_version );
+		if ( 'missing' === $wc_problem ) {
+			$messages[] = __( 'Performant Incoming Stock needs WooCommerce. Install and activate WooCommerce, or deactivate this plugin.', 'performant-incoming-stock' );
+		} elseif ( 'old' === $wc_problem ) {
+			/* translators: 1: required WooCommerce version, 2: running WooCommerce version. */
+			$messages[] = sprintf( __( 'Performant Incoming Stock needs WooCommerce %1$s or later. You have %2$s. Update WooCommerce.', 'performant-incoming-stock' ), self::MIN_WC, $wc_version );
+		}
+		foreach ( $messages as $message ) {
 			printf( '<div class="notice notice-error" data-perfinc-notice><p>%s</p></div>', esc_html( $message ) );
 		}
 	}
