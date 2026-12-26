@@ -115,3 +115,17 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perfinc-security-probe.php'
 	);
 }
+
+/**
+ * The site's language, for the text-domain spec: `de_DE` brings the test translation (a copy of
+ * tests/e2e/fixtures/performant-incoming-stock-de_DE.l10n.php) and takes it as core's language too;
+ * `en_US` removes both again.
+ */
+export function siteLanguage( locale: 'de_DE' | 'en_US' ): void {
+	const fixture = 'wp-content/plugins/performant-incoming-stock/tests/e2e/fixtures/performant-incoming-stock-de_DE.l10n.php';
+	testsCli(
+		locale === 'de_DE'
+			? `mkdir -p wp-content/languages/plugins && cp ${ fixture } wp-content/languages/plugins/ && cp ${ fixture } wp-content/languages/de_DE.l10n.php && wp option update WPLANG de_DE`
+			: "wp option update WPLANG '' && rm -f wp-content/languages/plugins/performant-incoming-stock-de_DE.l10n.php wp-content/languages/de_DE.l10n.php"
+	);
+}
