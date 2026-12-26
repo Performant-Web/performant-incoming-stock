@@ -188,7 +188,7 @@ Table `{prefix}perfinc_lines`: `id` BIGINT UNSIGNED auto-increment primary key; 
 
 *Receive, exactly.* In one request: check nonce and capability; read the line; compute `n` (1 to `qty − received`); run `UPDATE … SET received = received + n WHERE id = %d AND received = %d AND received + n <= qty` with the `received` the confirm page showed; if no row changed, stop and say "Already received"; otherwise call `wc_update_product_stock( $product, n, 'increase' )`; then set the shipment `received` if every line is full; then `CachePurge`. If the stock call fails, the line update is rolled back to its earlier value and the error is shown and logged to C6.
 
-- **Hooks and REST:** no REST route. `admin-post.php` actions `perfinc_save`, `perfinc_receive`, `perfinc_cancel`, `perfinc_delete`, all `manage_woocommerce` with a nonce per action. Filters: `perfinc_expected_text` (the line's wording), `perfinc_expected_date` (final date or empty). Function `perfinc_expected_date( int $product_id ): ?string` (Y-m-d, or null) is the supported way for another plugin to read the date. Action `perfinc_received( $shipment_id, $product_id, $qty )` fires after a receive, so Stock Log and others can log it.
+- **Hooks and REST:** no REST route. `admin-post.php` actions `perfinc_save`, `perfinc_receive`, `perfinc_cancel`, `perfinc_delete`, all `manage_woocommerce` with a nonce per action, and `perfinc_keep_data` (the "Keep data" tick: `delete_plugins`, nonce `perfinc_keep_data`). Filters: `perfinc_expected_text` (the line's wording), `perfinc_expected_date` (final date or empty). Function `perfinc_expected_date( int $product_id ): ?string` (Y-m-d, or null) is the supported way for another plugin to read the date. Action `perfinc_received( $shipment_id, $product_id, $qty )` fires after a receive, so Stock Log and others can log it.
 - **Admin UI:** one submenu, WooCommerce → Incoming Stock; a list of shipments (filters: open, received, cancelled; sort by date or status; 20 per page), the add/edit form, the confirm page. Empty state: "No shipments recorded. Add one to show shoppers when a product is coming back." Native WordPress components; no settings page (only the "Keep data" tick in the uninstall section of the screen).
 - **Component → flows map.**
 
@@ -256,8 +256,8 @@ Edge cases to test: a product deleted after being added; a variation whose paren
 
 - **Install:** creates two tables, schedules the rollover. Nothing is shown outside the plugin's own screen.
 - **Upgrade:** versioned, idempotent migrations on `perfinc_db_version` (CORE C12); v0.1 is the first version.
-- **Deactivate:** stops the rollover, purges the product pages that showed a date (they should not keep it), keeps all data. While deactivated, no date shows.
-- **Uninstall:** removes both tables, the options and the scheduled action unless "Keep data" is ticked. Stock already added stays: that is the store's data.
+- **Deactivate:** stops the rollover, purges the product pages that showed a date (they should not keep it), keeps all data. The purge runs in the deactivating request, not queued, since queued actions cannot run once the plugin is off; on a network, on every site. While deactivated, no date shows.
+- **Uninstall:** removes both tables, the options and the scheduled action unless "Keep data" is ticked. Stock already added stays: that is the store's data. The options, the scheduled actions and our transients always go; "Keep data" keeps the two tables and the event log. On a network, every site, each by its own "Keep data". Deleting a network site drops its two tables whatever its "Keep data" says, as WordPress drops the site's other tables. The tick ("When the plugin is deleted", at the foot of the screen) shows only to users who can delete plugins.
 
 ## 15. Open questions
 

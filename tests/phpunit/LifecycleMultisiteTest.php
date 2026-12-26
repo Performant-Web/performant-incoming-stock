@@ -67,4 +67,54 @@ class LifecycleMultisiteTest extends WP_UnitTestCase {
 		restore_current_blog();
 		$this->assertSame( 0, $count );
 	}
+	private function rows_on( int $site_id ): int {
+		global $wpdb;
+		switch_to_blog( $site_id );
+		$count = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::shipments_table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		restore_current_blog();
+		return $count;
+	}
+
+	public function test_uninstall_removes_every_sites_tables_unless_that_site_keeps_data() {
+		global $wpdb;
+		$one = self::factory()->blog->create();
+		$two = self::factory()->blog->create();
+		Lifecycle::activate( true );
+		foreach ( array( $one, $two ) as $site ) {
+			switch_to_blog( $site );
+			$wpdb->insert( Lifecycle::shipments_table(), self::SHIPMENT ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			restore_current_blog();
+		}
+		switch_to_blog( $two );
+		update_option( Lifecycle::KEEP_OPTION, '1', false );
+		restore_current_blog();
+
+		Lifecycle::uninstall();
+
+		$this->assertFalse( $this->exists_on( $one ) );
+		$this->assertFalse( $this->exists_on( get_main_site_id() ) );
+		$this->assertTrue( $this->exists_on( $two ) );
+		$this->assertSame( 1, $this->rows_on( $two ) );
+		$this->assertFalse( get_blog_option( $two, Lifecycle::KEEP_OPTION ) );
+		$this->assertFalse( get_blog_option( $one, Lifecycle::VERSION_OPTION ) );
+		Lifecycle::activate( true );
+	}
+
+	public function test_deleting_a_site_drops_its_tables() {
+		global $wpdb;
+		$id = self::factory()->blog->create();
+		Lifecycle::activate( true );
+		Lifecycle::register();
+		switch_to_blog( $id );
+		$shipments = Lifecycle::shipments_table();
+		$lines     = Lifecycle::lines_table();
+		update_option( Lifecycle::KEEP_OPTION, '1', false );
+		restore_current_blog();
+		$this->assertTrue( Lifecycle::table_exists( $lines ) );
+
+		wp_delete_site( $id );
+
+		$this->assertFalse( Lifecycle::table_exists( $shipments ) );
+		$this->assertFalse( Lifecycle::table_exists( $lines ) );
+	}
 }

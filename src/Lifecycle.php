@@ -1,6 +1,6 @@
 <?php
 /**
- * Activation, deactivation and the database schema (SPEC §9 Data, §11, §14).
+ * Activation, deactivation, uninstall and the database schema (SPEC §9 Data, §11, §14).
  *
  * @package Performant\IncomingStock
  */
@@ -11,7 +11,7 @@ use WP_Error;
 use WP_Site;
 
 /**
- * Creates the shipments and lines tables and records the schema version. The only class that names the tables.
+ * Creates the shipments and lines tables, records the schema version, and removes them on uninstall. The only class that names the tables.
  */
 final class Lifecycle {
 
@@ -26,11 +26,17 @@ final class Lifecycle {
 	public const VERSION_OPTION = 'perfinc_db_version';
 
 	/**
+	 * Option holding the "Keep data" choice: '1' keeps the tables and the event log on uninstall (autoload off).
+	 */
+	public const KEEP_OPTION = 'perfinc_keep_data';
+
+	/**
 	 * Hook the upgrade check and new-site setup.
 	 */
 	public static function register(): void {
 		add_action( 'admin_init', array( self::class, 'run_ensure' ) );
 		add_action( 'wp_initialize_site', array( self::class, 'initialize_site' ), 20 );
+		add_filter( 'wpmu_drop_tables', array( self::class, 'drop_site_tables' ), 10, 2 );
 	}
 
 	/**
@@ -55,28 +61,97 @@ final class Lifecycle {
 	 * @param bool $network_wide Whether activated for the whole network.
 	 */
 	public static function activate( $network_wide = false ): void {
-		if ( $network_wide && is_multisite() ) {
-			$sites = get_sites(
-				array(
-					'fields' => 'ids',
-					'number' => 0,
-				)
-			);
-			foreach ( $sites as $site_id ) {
-				switch_to_blog( (int) $site_id );
-				self::install();
-				restore_current_blog();
-			}
-			return;
-		}
-		self::install();
+		self::on_sites( (bool) $network_wide, array( self::class, 'install' ) );
 	}
 
 	/**
-	 * Deactivation hook. Keeps every table and option (SPEC §14).
+	 * Deactivation hook. Stops the rollover and purges the pages that showed a date, all in this request:
+	 * a queued purge could not run once the plugin is off. Keeps every table and option (SPEC §14).
+	 *
+	 * @param bool $network_wide Whether deactivated for the whole network.
 	 */
-	public static function deactivate(): void {
+	public static function deactivate( $network_wide = false ): void {
+		self::on_sites(
+			(bool) $network_wide,
+			static function (): void {
+				Jobs\RolloverJob::unschedule();
+				CachePurge::products( Lines::showing_products() );
+			}
+		);
+	}
+
+	/**
+	 * Uninstall, from uninstall.php: on every site of a network, each by its own "Keep data" choice.
+	 */
+	public static function uninstall(): void {
+		self::on_sites( is_multisite(), array( self::class, 'uninstall_site' ) );
+	}
+
+	/**
+	 * Remove this site's data (SPEC §9 Data). Product stock and product data are never touched.
+	 */
+	public static function uninstall_site(): void {
+		global $wpdb;
+		$keep = (bool) get_option( self::KEEP_OPTION, false );
 		Jobs\RolloverJob::unschedule();
+		foreach ( array( self::VERSION_OPTION, self::KEEP_OPTION, Jobs\RolloverJob::STATE_OPTION ) as $option ) {
+			delete_option( $option );
+		}
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Removing our own rows and tables on uninstall.
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+				$wpdb->esc_like( '_transient_perfinc_' ) . '%',
+				$wpdb->esc_like( '_transient_timeout_perfinc_' ) . '%'
+			)
+		);
+		if ( ! $keep ) {
+			delete_option( Core\Events::OPTION );
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i, %i', self::lines_table(), self::shipments_table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+		wp_cache_delete( 'alloptions', 'options' );
+	}
+
+	/**
+	 * Add our two tables to the ones WordPress drops when a network site is deleted, whatever "Keep data"
+	 * says: every other table of that site goes too.
+	 *
+	 * @param string[] $tables  Tables WordPress will drop.
+	 * @param int      $site_id The site being deleted.
+	 * @return string[]
+	 */
+	public static function drop_site_tables( $tables, $site_id ): array {
+		global $wpdb;
+		$prefix   = $wpdb->get_blog_prefix( (int) $site_id );
+		$tables   = (array) $tables;
+		$tables[] = $prefix . 'perfinc_shipments';
+		$tables[] = $prefix . 'perfinc_lines';
+		return $tables;
+	}
+
+	/**
+	 * Run $work on every site of the network when $network is true, else on the current site.
+	 *
+	 * @param bool     $network Whether to run on every site.
+	 * @param callable $work    Work for one site.
+	 */
+	private static function on_sites( bool $network, callable $work ): void {
+		if ( ! $network || ! is_multisite() ) {
+			$work();
+			return;
+		}
+		$sites = get_sites(
+			array(
+				'fields' => 'ids',
+				'number' => 0,
+			)
+		);
+		foreach ( $sites as $site_id ) {
+			switch_to_blog( (int) $site_id );
+			$work();
+			restore_current_blog();
+		}
 	}
 
 	/**
