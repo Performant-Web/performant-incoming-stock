@@ -52,4 +52,47 @@ class RequirementsTest extends WP_UnitTestCase {
 		$this->assertSame( Requirements::MIN_PHP, $data['RequiresPHP'] );
 		$this->assertSame( Requirements::MIN_WP, $data['RequiresWP'] );
 	}
+
+	public function test_woocommerce_minimum_matches_the_header() {
+		$data = get_file_data( PERFINC_FILE, array( 'WC' => 'WC requires at least' ) );
+		$this->assertSame( Requirements::MIN_WC, $data['WC'] );
+	}
+
+	public function test_missing_woocommerce_is_a_problem() {
+		$this->assertSame( 'missing', Requirements::woocommerce_problem( null ) );
+	}
+
+	public function test_old_woocommerce_is_a_problem() {
+		$this->assertSame( 'old', Requirements::woocommerce_problem( '11.1.0' ) );
+	}
+
+	public function test_supported_woocommerce_is_no_problem() {
+		$this->assertSame( '', Requirements::woocommerce_problem( '11.2.0' ) );
+		$this->assertSame( '', Requirements::woocommerce_problem( '11.3.0' ) );
+		$this->assertSame( '', Requirements::woocommerce_problem( '11.2-beta1' ) );
+	}
+
+	public function test_notice_shows_woocommerce_problem_on_the_plugins_screen_only() {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin ); // Network-activated sites: only super admins can activate plugins.
+		}
+		wp_set_current_user( $admin );
+		add_filter( 'perfinc_woocommerce_version', '__return_null' );
+
+		set_current_screen( 'dashboard' );
+		ob_start();
+		Requirements::render_notice();
+		$this->assertSame( '', ob_get_clean() );
+
+		set_current_screen( 'plugins' );
+		ob_start();
+		Requirements::render_notice();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'data-perfinc-notice', $html );
+		$this->assertStringContainsString( 'needs WooCommerce', $html );
+
+		remove_filter( 'perfinc_woocommerce_version', '__return_null' );
+		set_current_screen( 'front' );
+	}
 }

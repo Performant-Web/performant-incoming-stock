@@ -28,6 +28,15 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		// Declared even when WooCommerce is too old: the declarations are harmless and WooCommerce reads them early.
+		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
+
+		// Boot nothing when WooCommerce is missing or too old; the Plugins-screen notice says so (SPEC §8 F6).
+		if ( '' !== Requirements::woocommerce_problem( Requirements::woocommerce_version() ) ) {
+			add_action( 'admin_notices', array( Requirements::class, 'render_notice' ) );
+			return;
+		}
+
 		Lifecycle::register();
 		CachePurge::register();
 		Jobs\RolloverJob::register();
@@ -44,9 +53,6 @@ final class Plugin {
 		if ( ! is_admin() || wp_doing_ajax() ) {
 			Display\ExpectedLine::register();
 		}
-
-		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
-		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 
 		/**
 		 * Fires once the plugin has booted.
