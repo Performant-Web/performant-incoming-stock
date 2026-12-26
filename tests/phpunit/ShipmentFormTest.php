@@ -1,0 +1,263 @@
+<?php
+/**
+ * The add/edit form's handlers: validation, nonce, capability, cancel, delete (SPEC §8 F1, F4, §13).
+ *
+ * @package Performant\IncomingStock
+ */
+
+namespace Performant\IncomingStock\Tests;
+
+use Performant\IncomingStock\Admin\ShipmentForm;
+use Performant\IncomingStock\Lifecycle;
+use Performant\IncomingStock\Lines;
+use Performant\IncomingStock\Shipments;
+use WP_UnitTestCase;
+
+/**
+ * Covers Admin\ShipmentForm.
+ */
+class ShipmentFormTest extends WP_UnitTestCase {
+
+	/**
+	 * Tables, a shop manager and a product.
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		Lifecycle::install();
+		// A shop manager can manage WooCommerce; make sure the test database's role says so.
+		$role = get_role( 'shop_manager' ) ?? add_role( 'shop_manager', 'Shop manager' );
+		$role->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		add_filter( 'wp_redirect', array( $this, 'stop_at_redirect' ), 10, 2 );
+		add_filter( 'wp_die_handler', fn() => array( $this, 'die_handler' ) );
+	}
+
+	/**
+	 * Clean the request.
+	 */
+	public function tear_down(): void {
+		$_POST    = array();
+		$_REQUEST = array();
+		parent::tear_down();
+	}
+
+	/**
+	 * Turn a redirect into an exception carrying the URL.
+	 *
+	 * @param string $location URL.
+	 * @param int    $status   Status.
+	 * @throws \RuntimeException Always.
+	 */
+	public function stop_at_redirect( $location, $status ) {
+		throw new \RuntimeException( $status . ' ' . $location ); // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+
+	/**
+	 * Carry the response code out of wp_die.
+	 *
+	 * @param string $message Message.
+	 * @param string $title   Title.
+	 * @param array  $args    Args.
+	 * @throws \RuntimeException Always.
+	 */
+	public function die_handler( $message = '', $title = '', $args = array() ): void {
+		throw new \RuntimeException( 'die ' . ( $args['response'] ?? 0 ) . ' ' . wp_strip_all_tags( (string) $message ) ); // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+
+	private function product( string $type = 'WC_Product_Simple' ): int {
+		$product = new $type();
+		$product->set_name( 'P' . wp_generate_password( 6, false ) );
+		return $product->save();
+	}
+
+	/**
+	 * Run a handler; return what it threw ('303 url' for a redirect, 'die 403').
+	 *
+	 * @param callable $handler Handler.
+	 * @param array    $post    Request.
+	 */
+	private function call( callable $handler, array $post ): string {
+		$_POST    = $post;
+		$_REQUEST = $post;
+		try {
+			$handler();
+		} catch ( \RuntimeException $e ) {
+			return $e->getMessage();
+		}
+		return 'returned';
+	}
+
+	private function save( array $post ): string {
+		$post += array(
+			'_wpnonce' => wp_create_nonce( 'perfinc_save' ),
+			'id'       => 0,
+			'supplier' => 'Acme',
+			'expected' => gmdate( 'Y-m-d', strtotime( '+30 days' ) ),
+		);
+		return $this->call( array( ShipmentForm::class, 'save' ), $post );
+	}
+
+	private function req( int $id, string $action ): array {
+		return array(
+			'id'       => $id,
+			'_wpnonce' => wp_create_nonce( $action . $id ),
+		);
+	}
+
+	private function total(): int {
+		return (int) Shipments::page()['total'];
+	}
+
+	public function test_manager_saves_one_open_shipment(): void {
+		$a = $this->product();
+		$b = $this->product();
+		$r = $this->save(
+			array(
+				'product' => array( $a, $b ),
+				'qty'     => array( '5', '7' ),
+			)
+		);
+		$this->assertStringStartsWith( '303 ', $r );
+		$this->assertStringContainsString( 'notice=saved', $r );
+		$this->assertSame( 1, $this->total() );
+		$row = Shipments::page()['rows'][0];
+		$this->assertSame( 'open', $row['status'] );
+		$lines = Lines::for_shipment( $row['id'] );
+		$this->assertCount( 2, $lines );
+		$this->assertSame( array( 0, 0 ), array_column( $lines, 'received' ) );
+	}
+
+	/**
+	 * Zero, negative and fractional quantities are refused next to the field.
+	 *
+	 * @dataProvider bad_quantities
+	 * @param string $qty Quantity.
+	 */
+	public function test_bad_quantity_stores_nothing( string $qty ): void {
+		$r = $this->save(
+			array(
+				'product' => array( $this->product() ),
+				'qty'     => array( $qty ),
+			)
+		);
+		$this->assertStringContainsString( 'action=add', $r );
+		$this->assertSame( 0, $this->total() );
+		$state = ShipmentForm::state_for( 0 );
+		$this->assertSame( 'Enter a whole number, 1 or more.', $state['rows'][0]['error'] );
+		$this->assertSame( $qty, $state['rows'][0]['qty'] );
+	}
+
+	public function bad_quantities(): array {
+		return array( array( '0' ), array( '-1' ), array( '1.5' ) );
+	}
+
+	public function test_impossible_date_stores_nothing(): void {
+		$r = $this->save(
+			array(
+				'product'  => array( $this->product() ),
+				'qty'      => array( '1' ),
+				'expected' => '2027-02-30',
+			)
+		);
+		$this->assertStringContainsString( 'action=add', $r );
+		$this->assertSame( 0, $this->total() );
+		$this->assertNotSame( '', ShipmentForm::state_for( 0 )['errors']['expected'] );
+	}
+
+	public function test_same_product_twice_is_one_line_with_the_sum(): void {
+		$a = $this->product();
+		$this->save(
+			array(
+				'product' => array( $a, $a ),
+				'qty'     => array( '2', '3' ),
+			)
+		);
+		$lines = Lines::for_shipment( Shipments::page()['rows'][0]['id'] );
+		$this->assertCount( 1, $lines );
+		$this->assertSame( 5, $lines[0]['qty'] );
+	}
+
+	public function test_past_date_is_stored_with_a_notice(): void {
+		$r = $this->save(
+			array(
+				'product'  => array( $this->product() ),
+				'qty'      => array( '1' ),
+				'expected' => '2020-01-01',
+			)
+		);
+		$this->assertStringContainsString( 'passed=1', $r );
+		$this->assertSame( 1, $this->total() );
+	}
+
+	public function test_editor_and_customer_get_403_and_nothing_is_stored(): void {
+		$product = $this->product();
+		$id      = Shipments::create( 'S', '2030-01-01', array( array( $product, 1 ) ) );
+		foreach ( array( 'editor', 'customer' ) as $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+			$this->assertStringStartsWith(
+				'die 403',
+				$this->save(
+					array(
+						'product' => array( $product ),
+						'qty'     => array( '1' ),
+					)
+				)
+			);
+			$this->assertStringStartsWith( 'die 403', $this->call( array( ShipmentForm::class, 'cancel' ), $this->req( $id, 'perfinc_cancel_' ) ) );
+			$this->assertStringStartsWith( 'die 403', $this->call( array( ShipmentForm::class, 'delete' ), $this->req( $id, 'perfinc_delete_' ) ) );
+		}
+		$this->assertSame( 1, $this->total() );
+		$this->assertSame( 'open', Shipments::get( $id )['status'] );
+	}
+
+	public function test_missing_or_wrong_nonce_stores_nothing(): void {
+		$product = $this->product();
+		$base    = array(
+			'id'       => 0,
+			'supplier' => 'A',
+			'expected' => '2030-01-01',
+			'product'  => array( $product ),
+			'qty'      => array( '1' ),
+		);
+		$this->assertStringStartsWith( 'die 403', $this->call( array( ShipmentForm::class, 'save' ), $base ) );
+		$this->assertStringStartsWith( 'die 403', $this->call( array( ShipmentForm::class, 'save' ), $base + array( '_wpnonce' => wp_create_nonce( 'perfinc_cancel_0' ) ) ) );
+		$this->assertSame( 0, $this->total() );
+	}
+
+	public function test_lowering_below_received_is_refused(): void {
+		$product = $this->product();
+		$id      = Shipments::create( 'S', '2030-01-01', array( array( $product, 10 ) ) );
+		$line    = Lines::for_shipment( $id )[0];
+		$this->assertTrue( Lines::add_received( $line['id'], 0, 4 ) );
+		$r = $this->save(
+			array(
+				'id'      => $id,
+				'product' => array( $product ),
+				'qty'     => array( '3' ),
+			)
+		);
+		$this->assertStringContainsString( 'action=edit', $r );
+		$this->assertSame( 10, Lines::for_shipment( $id )[0]['qty'] );
+		$this->assertSame( "You can't set this below the 4 already received.", ShipmentForm::state_for( $id )['rows'][0]['error'] );
+	}
+
+	public function test_cancel_and_delete(): void {
+		$product = $this->product();
+		$id      = Shipments::create( 'S', '2030-01-01', array( array( $product, 10 ) ) );
+		$cancel  = $this->call( array( ShipmentForm::class, 'cancel' ), $this->req( $id, 'perfinc_cancel_' ) );
+		$this->assertStringContainsString( 'notice=cancelled', $cancel );
+		$this->assertSame( 'cancelled', Shipments::get( $id )['status'] );
+
+		$received = Shipments::create( 'S', '2030-01-01', array( array( $product, 10 ) ) );
+		Lines::add_received( Lines::for_shipment( $received )[0]['id'], 0, 1 );
+		$r = $this->call( array( ShipmentForm::class, 'delete' ), $this->req( $received, 'perfinc_delete_' ) );
+		$this->assertStringContainsString( 'notice=has_receipts', $r );
+		$this->assertNotNull( Shipments::get( $received ) );
+		$this->assertCount( 1, Lines::for_shipment( $received ) );
+
+		$r = $this->call( array( ShipmentForm::class, 'delete' ), $this->req( $id, 'perfinc_delete_' ) );
+		$this->assertStringContainsString( 'notice=deleted', $r );
+		$this->assertNull( Shipments::get( $id ) );
+		$this->assertSame( array(), Lines::for_shipment( $id ) );
+	}
+}

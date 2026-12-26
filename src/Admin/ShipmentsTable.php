@@ -152,16 +152,29 @@ final class ShipmentsTable extends \WP_List_Table {
 	 * @param array<string, mixed> $item Row.
 	 */
 	protected function column_shipment( $item ): string {
-		$open   = 'open' === $item['status'];
-		$action = $open ? 'edit' : 'view';
-		$args   = array(
+		$id      = (int) $item['id'];
+		$open    = 'open' === $item['status'];
+		$action  = $open ? 'edit' : 'view';
+		$args    = array(
 			'action' => $action,
-			'id'     => (int) $item['id'],
+			'id'     => $id,
 		);
-		$url    = esc_url( Screen::url( $args ) );
-		$label  = $open ? __( 'Edit', 'performant-incoming-stock' ) : __( 'View', 'performant-incoming-stock' );
-		$link   = sprintf( '<strong><a href="%s">#%d</a></strong>', $url, (int) $item['id'] );
-		return $link . $this->row_actions( array( $action => sprintf( '<a href="%s">%s</a>', $url, esc_html( $label ) ) ) );
+		$url     = esc_url( Screen::url( $args ) );
+		$label   = $open ? __( 'Edit', 'performant-incoming-stock' ) : __( 'View', 'performant-incoming-stock' );
+		$link    = sprintf( '<strong><a href="%s">#%d</a></strong>', $url, $id );
+		$actions = array( $action => sprintf( '<a href="%s">%s</a>', $url, esc_html( $label ) ) );
+		if ( $open ) {
+			$cancel            = wp_nonce_url( admin_url( 'admin-post.php?action=perfinc_cancel&id=' . $id ), 'perfinc_cancel_' . $id );
+			$actions['cancel'] = sprintf( '<a href="%s">%s</a>', esc_url( $cancel ), esc_html__( 'Cancel', 'performant-incoming-stock' ) );
+		}
+		if ( 0 === (int) $item['units_received'] ) {
+			$delete_args       = array(
+				'action' => 'delete',
+				'id'     => $id,
+			);
+			$actions['delete'] = sprintf( '<a href="%s">%s</a>', esc_url( Screen::url( $delete_args ) ), esc_html__( 'Delete', 'performant-incoming-stock' ) );
+		}
+		return $link . $this->row_actions( $actions );
 	}
 
 	/**

@@ -8,9 +8,10 @@
 namespace Performant\IncomingStock\Admin;
 
 use Performant\IncomingStock\Lifecycle;
+use Performant\IncomingStock\Shipments;
 
 /**
- * Registers the one submenu and routes to the list. The add/edit form and the confirm page come with their own issues.
+ * Registers the one submenu and routes to the list. The form and the confirm page are in ShipmentForm and ShipmentFormView.
  */
 final class Screen {
 
@@ -24,6 +25,22 @@ final class Screen {
 	 */
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ), 20 );
+		ShipmentForm::register();
+	}
+
+	/**
+	 * Load WooCommerce's product search and our row script on the add and edit form only.
+	 *
+	 * @param string $hook The admin page hook.
+	 */
+	public static function enqueue( string $hook ): void {
+		if ( 'woocommerce_page_' . self::SLUG !== $hook || ! in_array( self::requested_action(), array( 'add', 'edit' ), true ) ) {
+			return;
+		}
+		wp_enqueue_style( 'woocommerce_admin_styles' );
+		wp_enqueue_script( 'wc-enhanced-select' );
+		wp_enqueue_script( 'perfinc-shipment-form', plugins_url( 'assets/js/shipment-form.js', PERFINC_FILE ), array( 'wc-enhanced-select' ), PERFINC_VERSION, true );
 	}
 
 	/**
@@ -61,9 +78,62 @@ final class Screen {
 				esc_html__( "The plugin's tables are missing. Deactivate and activate the plugin to create them.", 'performant-incoming-stock' )
 			);
 		} else {
-			self::render_list();
+			self::render_body();
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * The `action` query arg, or ''.
+	 */
+	private static function requested_action(): string {
+		return isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- Chooses what to show, changes nothing.
+	}
+
+	/**
+	 * Route to the list, the form, the read-only view or the delete confirm page.
+	 */
+	private static function render_body(): void {
+		$id       = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification -- Changes nothing.
+		$action   = self::requested_action();
+		$shipment = $id ? Shipments::get( $id ) : null;
+		if ( 'add' === $action ) {
+			ShipmentFormView::form( ShipmentForm::state_for( 0 ) );
+		} elseif ( $shipment && 'edit' === $action && 'open' === $shipment['status'] ) {
+			ShipmentFormView::form( ShipmentForm::state_for( $id ) );
+		} elseif ( $shipment && 'delete' === $action ) {
+			ShipmentFormView::confirm_delete( $id );
+		} elseif ( $shipment && in_array( $action, array( 'view', 'edit' ), true ) ) {
+			ShipmentFormView::read_only( $shipment );
+		} else {
+			self::render_notice();
+			self::render_list();
+		}
+	}
+
+	/**
+	 * Print the notice carried by the redirect from a handler.
+	 */
+	private static function render_notice(): void {
+		$messages = array(
+			'saved'        => __( 'Shipment saved.', 'performant-incoming-stock' ),
+			'cancelled'    => __( 'Shipment cancelled.', 'performant-incoming-stock' ),
+			'deleted'      => __( 'Shipment deleted.', 'performant-incoming-stock' ),
+			'has_receipts' => __( 'This shipment has receipts, so it can only be cancelled.', 'performant-incoming-stock' ),
+			'not_open'     => __( 'Only an open shipment can be changed or cancelled.', 'performant-incoming-stock' ),
+			'missing'      => __( 'That shipment no longer exists.', 'performant-incoming-stock' ),
+			'failed'       => __( 'The change could not be made. Try again.', 'performant-incoming-stock' ),
+		);
+		$code     = isset( $_GET['notice'] ) ? sanitize_key( wp_unslash( $_GET['notice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- Shows a message only.
+		if ( ! isset( $messages[ $code ] ) ) {
+			return;
+		}
+		$class = in_array( $code, array( 'saved', 'cancelled', 'deleted' ), true ) ? 'notice-success' : 'notice-error';
+		$text  = $messages[ $code ];
+		if ( 'saved' === $code && isset( $_GET['passed'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$text .= ' ' . __( 'This date has passed; shoppers will see nothing until it is changed', 'performant-incoming-stock' );
+		}
+		printf( '<div class="notice %s is-dismissible"><p>%s</p></div>', esc_attr( $class ), esc_html( $text ) );
 	}
 
 	/**
