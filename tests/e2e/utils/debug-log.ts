@@ -42,6 +42,20 @@ export function ourLogLines( log: string ): string[] {
 }
 
 /**
+ * Lines about a text domain loaded too early: core's just-in-time notice (6.7+ "triggered too early"),
+ * or its older `_load_textdomain_just_in_time` form. Both name the domain in <code> tags.
+ */
+export function earlyTextdomainLines( log: string, domain: string ): string[] {
+	return log
+		.split( '\n' )
+		.filter(
+			( line ) =>
+				line.includes( `<code>${ domain }</code>` ) &&
+				( line.includes( '_load_textdomain_just_in_time' ) || line.includes( 'was triggered too early' ) )
+		);
+}
+
+/**
  * Test-only performance harness (tests/e2e/fixtures/perf-mu-plugin.php, QUALITY §5): `on` copies it into
  * the tests site's mu-plugins with an empty log, `off` removes it and its log.
  */

@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { clearDebugLog, readDebugLog, siteLanguage } from '../utils/debug-log';
+import { clearDebugLog, earlyTextdomainLines, readDebugLog, siteLanguage } from '../utils/debug-log';
 import { setPluginStatus } from '../utils/main-flow';
 
 // Org pain suite, textdomain (QUALITY §3, #49): in German, our screens and the product page log no
@@ -51,9 +51,26 @@ test.describe( 'Org pain suite: text domain', () => {
 		await ( await visitor.newPage() ).goto( new URL( product.permalink ).pathname );
 		await visitor.close();
 
-		const early = readDebugLog()
-			.split( '\n' )
-			.filter( ( line ) => line.includes( '_load_textdomain_just_in_time' ) && line.includes( `<code>${ DOMAIN }</code>` ) );
+		const early = earlyTextdomainLines( readDebugLog(), DOMAIN );
 		expect( early, 'translations of ours loaded before init' ).toEqual( [] );
+	} );
+} );
+
+// The filter above must match what core prints, or the spec above passes without protecting anything.
+// This needs no browser: it feeds the filter fixed lines, the core notice for our domain included.
+test.describe( 'Org pain suite: text domain filter', () => {
+	const CORE_NOTICE = `PHP Notice:  Function _load_textdomain_just_in_time was called <strong>incorrectly</strong>. Translation loading for the <code>${ DOMAIN }</code> domain was triggered too early. This is usually an indicator for some code in the plugin or theme running too early. Translations should be loaded at the <code>init</code> action or later.`;
+
+	test( 'matches the core notice for our domain', () => {
+		expect( earlyTextdomainLines( CORE_NOTICE, DOMAIN ) ).toEqual( [ CORE_NOTICE ] );
+	} );
+
+	test( 'ignores the same notice for another domain', () => {
+		const other = CORE_NOTICE.split( DOMAIN ).join( 'some-other-plugin' );
+		expect( earlyTextdomainLines( other, DOMAIN ) ).toEqual( [] );
+	} );
+
+	test( 'ignores an unrelated notice', () => {
+		expect( earlyTextdomainLines( 'PHP Notice:  Undefined variable $x in /var/www/html/wp-content/plugins/other/x.php', DOMAIN ) ).toEqual( [] );
 	} );
 } );
