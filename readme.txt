@@ -20,3 +20,4 @@ Performant Incoming Stock is in development and not yet released.
 * Requires WooCommerce 11.2 or later. If WooCommerce is missing or too old, the plugin does nothing and says so on the Plugins screen.
 * WP-CLI: `wp performant-incoming list` prints the shipments (read-only; `--status`, `--fields`, `--format`).
 * Deactivating clears the pages that showed an expected date; deleting the plugin removes its tables, options and scheduled actions, unless "Keep shipments and the event log when the plugin is deleted" is ticked on WooCommerce → Incoming Stock.
+* A status header (green, amber or red, with the cause and the fix) at the top of WooCommerce → Incoming Stock, a Site Health test for the daily job, and a Copy diagnostics box to paste into a support request.

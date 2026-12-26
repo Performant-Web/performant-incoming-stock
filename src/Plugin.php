@@ -48,6 +48,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Admin\Screen::register();
+			Status::register();
 		}
 
 		if ( ! is_admin() || wp_doing_ajax() ) {

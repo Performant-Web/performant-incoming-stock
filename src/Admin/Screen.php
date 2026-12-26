@@ -75,10 +75,7 @@ final class Screen {
 			esc_html__( 'Add shipment', 'performant-incoming-stock' )
 		);
 		if ( ! Lifecycle::table_exists( Lifecycle::shipments_table() ) ) {
-			printf(
-				'<div class="notice notice-error"><p>%s</p></div>',
-				esc_html__( "The plugin's tables are missing. Deactivate and activate the plugin to create them.", 'performant-incoming-stock' )
-			);
+			StatusHeader::render();
 		} else {
 			self::render_body();
 		}
@@ -111,7 +108,9 @@ final class Screen {
 			ShipmentFormView::read_only( $shipment );
 		} else {
 			self::render_notice();
+			StatusHeader::render();
 			self::render_list();
+			StatusHeader::render_diagnostics();
 		}
 	}
 
