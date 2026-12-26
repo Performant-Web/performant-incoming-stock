@@ -79,6 +79,26 @@ export function outboundRequests(): OutboundRequest[] {
 	return lines.split( '\n' ).filter( ( line ) => line.trim() ).map( ( line ) => JSON.parse( line ) as OutboundRequest );
 }
 
+export type MailCall = { subject: string; recipients: number; callers: string[] };
+
+/**
+ * Test-only mail logger (tests/e2e/fixtures/mail-logger.php, SPEC §6 Must never 4): `on` copies it into
+ * the tests site's mu-plugins with an empty log, `off` removes it and its log.
+ */
+export function mailLogger( action: 'on' | 'off' ): void {
+	testsCli(
+		action === 'on'
+			? 'mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-incoming-stock/tests/e2e/fixtures/mail-logger.php wp-content/mu-plugins/perfinc-mail.php && rm -f wp-content/perfinc-mail.jsonl'
+			: 'rm -f wp-content/mu-plugins/perfinc-mail.php wp-content/perfinc-mail.jsonl'
+	);
+}
+
+/** The wp_mail() calls the logger has seen so far, then emptied. */
+export function mailCalls(): MailCall[] {
+	const lines = testsCli( 'cat wp-content/perfinc-mail.jsonl 2>/dev/null || true; rm -f wp-content/perfinc-mail.jsonl' );
+	return lines.split( '\n' ).filter( ( line ) => line.trim() ).map( ( line ) => JSON.parse( line ) as MailCall );
+}
+
 /** Run every cron event that is due, as WP-Cron would. */
 export function runDueCron(): void {
 	testsCli( 'wp cron event run --due-now' );
