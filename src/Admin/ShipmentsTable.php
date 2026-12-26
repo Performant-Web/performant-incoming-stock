@@ -7,9 +7,8 @@
 
 namespace Performant\IncomingStock\Admin;
 
-use Performant\IncomingStock\Lifecycle;
-use Performant\IncomingStock\Lines;
 use Performant\IncomingStock\Shipments;
+use Performant\IncomingStock\Status;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -117,14 +116,11 @@ final class ShipmentsTable extends \WP_List_Table {
 	 * @return array<string, string>
 	 */
 	protected function get_views(): array {
-		global $wpdb;
-		$sql    = $wpdb->prepare( 'SELECT status, COUNT(*) AS n FROM %i GROUP BY status', Lifecycle::shipments_table() );
-		$rows   = Lines::quietly( fn() => $wpdb->get_results( $sql, ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
-		$counts = array_column( is_array( $rows ) ? $rows : array(), 'n', 'status' );
+		$counts = Status::status_counts();
 		$views  = array();
 		$all    = array( '' => __( 'All', 'performant-incoming-stock' ) ) + self::labels();
 		foreach ( $all as $status => $label ) {
-			$n     = '' === $status ? array_sum( array_map( 'intval', $counts ) ) : (int) ( $counts[ $status ] ?? 0 );
+			$n     = '' === $status ? array_sum( $counts ) : (int) ( $counts[ $status ] ?? 0 );
 			$url   = Screen::url( '' === $status ? array() : array( 'status' => $status ) );
 			$class = $this->current_status() === $status ? ' class="current" aria-current="page"' : '';
 			/* translators: 1: status name, 2: number of shipments. */
