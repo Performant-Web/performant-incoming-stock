@@ -11,6 +11,7 @@ use Performant\IncomingStock\Admin\ReceiveForm;
 use Performant\IncomingStock\Admin\ShipmentsTable;
 use Performant\IncomingStock\Lifecycle;
 use Performant\IncomingStock\Lines;
+use Performant\IncomingStock\Receiver;
 use Performant\IncomingStock\Shipments;
 use WP_UnitTestCase;
 
@@ -151,6 +152,18 @@ class ReceiveFormTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'already received; nothing was added', ReceiveForm::notices()[0][1] );
 	}
 
+	public function test_stale_confirm_page_after_partial_receive_adds_nothing(): void {
+		$s   = $this->shipment();
+		$ids = array_column( $s['lines'], 'id' );
+		Receiver::receive_line( $ids[0], 4, 2 ); // Someone else receives 2 while the confirm page is open.
+		$this->assertSame( 22, $this->stock( $s['a'] ) );
+
+		$r = $this->post( $s, array( $ids[0] => 6 ), array( $ids[0] => 4 ) ); // The old page: it saw 4 received.
+		$this->assertSame( 22, $this->stock( $s['a'] ) );
+		$this->assertSame( 6, Lines::for_shipment( $s['id'] )[0]['received'] );
+		$this->assertStringContainsString( 'already-received:' . $s['a'] . ':6', urldecode( $r ) );
+	}
+
 	public function test_refusals_receive_nothing(): void {
 		$s    = $this->shipment();
 		$ids  = array_column( $s['lines'], 'id' );
@@ -183,6 +196,9 @@ class ReceiveFormTest extends WP_UnitTestCase {
 		$s = $this->shipment();
 		$c = Shipments::create( 'C', gmdate( 'Y-m-d', strtotime( '+30 days' ) ), array( array( $this->product( 1 ), 3 ) ) );
 		Shipments::cancel( $c );
+		$r = Shipments::create( 'R', gmdate( 'Y-m-d', strtotime( '+30 days' ) ), array( array( $this->product( 1 ), 2 ) ) );
+		Receiver::receive_line( Lines::for_shipment( $r )[0]['id'], 0, 2 );
+		$this->assertSame( 'received', Shipments::get( $r )['status'] );
 		$table = new ShipmentsTable();
 		ob_start();
 		$table->prepare_items();
@@ -190,5 +206,6 @@ class ReceiveFormTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 		$this->assertSame( 1, substr_count( $html, 'action=receive&#038;id=' . $s['id'] ) + substr_count( $html, 'action=receive&id=' . $s['id'] ) );
 		$this->assertStringNotContainsString( 'action=receive&#038;id=' . $c, $html );
+		$this->assertStringNotContainsString( 'action=receive&#038;id=' . $r, $html );
 	}
 }
