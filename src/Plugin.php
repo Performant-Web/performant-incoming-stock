@@ -32,6 +32,11 @@ final class Plugin {
 		CachePurge::register();
 		Jobs\RolloverJob::register();
 
+		// Only under WP-CLI, so a normal request loads none of the command.
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			Cli::register();
+		}
+
 		if ( is_admin() ) {
 			Admin\Screen::register();
 		}
