@@ -9,6 +9,7 @@ namespace Performant\IncomingStock\Admin;
 
 use Performant\IncomingStock\Lifecycle;
 use Performant\IncomingStock\Shipments;
+use Performant\IncomingStock\Status;
 
 /**
  * Registers the one submenu and routes to the list. The form and the confirm page are in ShipmentForm and ShipmentFormView.
@@ -74,7 +75,7 @@ final class Screen {
 			esc_url( self::url( array( 'action' => 'add' ) ) ),
 			esc_html__( 'Add shipment', 'performant-incoming-stock' )
 		);
-		if ( ! Lifecycle::table_exists( Lifecycle::shipments_table() ) ) {
+		if ( ! Status::tables_exist() ) {
 			StatusHeader::render();
 		} else {
 			self::render_body();

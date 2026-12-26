@@ -40,7 +40,7 @@ final class Status {
 	/**
 	 * Whether both tables exist, read once per request.
 	 */
-	private static function tables_exist(): bool {
+	public static function tables_exist(): bool {
 		if ( ! isset( self::$memo['tables'] ) ) {
 			self::$memo['tables'] = Lifecycle::table_exists( Lifecycle::shipments_table() ) && Lifecycle::table_exists( Lifecycle::lines_table() );
 		}
@@ -56,7 +56,7 @@ final class Status {
 	}
 
 	/**
-	 * Open shipments and lines past their date, three queries at most.
+	 * Open shipments and lines past their date, from the shared memoised queries.
 	 *
 	 * @return array{open: int, past: int, last_rollover: int, last_error: string}
 	 */
@@ -68,6 +68,53 @@ final class Status {
 	}
 
 	/**
+	 * Shipments per status, from one grouped query read once per request.
+	 *
+	 * @return array<string, int>
+	 */
+	public static function status_counts(): array {
+		global $wpdb;
+		if ( ! isset( self::$memo['statuses'] ) ) {
+			$counts = array();
+			if ( self::tables_exist() ) {
+				$sql  = $wpdb->prepare( 'SELECT status, COUNT(*) AS n FROM %i GROUP BY status', Lifecycle::shipments_table() );
+				$rows = Lines::quietly( fn() => $wpdb->get_results( $sql, ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
+				foreach ( is_array( $rows ) ? $rows : array() as $r ) {
+					$counts[ (string) $r['status'] ] = (int) $r['n'];
+				}
+			}
+			self::$memo['statuses'] = $counts;
+		}
+		return self::$memo['statuses'];
+	}
+
+	/**
+	 * All lines, and lines past their date, in one query read once per request.
+	 *
+	 * @return array{total: int, past: int}
+	 */
+	private static function line_counts(): array {
+		global $wpdb;
+		if ( ! isset( self::$memo['lines'] ) ) {
+			$row = array();
+			if ( self::tables_exist() ) {
+				$sql = $wpdb->prepare(
+					"SELECT COUNT(*) AS total, COALESCE(SUM(s.status = 'open' AND l.received < l.qty AND s.expected < %s), 0) AS past FROM %i l INNER JOIN %i s ON s.id = l.shipment_id",
+					DateRules::today(),
+					Lifecycle::lines_table(),
+					Lifecycle::shipments_table()
+				);
+				$row = (array) Lines::quietly( fn() => $wpdb->get_row( $sql, ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
+			}
+			self::$memo['lines'] = array(
+				'total' => (int) ( $row['total'] ?? 0 ),
+				'past'  => (int) ( $row['past'] ?? 0 ),
+			);
+		}
+		return self::$memo['lines'];
+	}
+
+	/**
 	 * Read the facts.
 	 *
 	 * @return array{open: int, past: int, last_rollover: int, last_error: string}
@@ -76,21 +123,8 @@ final class Status {
 		global $wpdb;
 		$state = get_option( RolloverJob::STATE_OPTION, array() );
 		$state = is_array( $state ) ? $state : array();
-		$open  = 0;
-		$past  = 0;
-		if ( self::tables_exist() ) {
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Our own tables, prepared.
-			$open = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE status = 'open'", Lifecycle::shipments_table() ) );
-			$past = (int) $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT COUNT(*) FROM %i l INNER JOIN %i s ON s.id = l.shipment_id WHERE s.status = 'open' AND l.received < l.qty AND s.expected < %s",
-					Lifecycle::lines_table(),
-					Lifecycle::shipments_table(),
-					DateRules::today()
-				)
-			);
-			// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
-		}
+		$open  = self::status_counts()['open'] ?? 0;
+		$past  = self::line_counts()['past'];
 		return array(
 			'open'          => $open,
 			'past'          => $past,
@@ -289,16 +323,13 @@ final class Status {
 	 * Shipments by status and the number of lines.
 	 */
 	private static function counts(): string {
-		global $wpdb;
 		if ( ! self::tables_exist() ) {
 			return 'tables missing';
 		}
-		$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT status, COUNT(*) AS n FROM %i GROUP BY status', Lifecycle::shipments_table() ), ARRAY_A ); // phpcs:ignore WordPress.DB
-		$lines = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', Lifecycle::lines_table() ) ); // phpcs:ignore WordPress.DB
 		$parts = array();
-		foreach ( (array) $rows as $r ) {
-			$parts[] = $r['status'] . ' ' . (int) $r['n'];
+		foreach ( self::status_counts() as $status => $n ) {
+			$parts[] = $status . ' ' . $n;
 		}
-		return implode( ', ', $parts ) . '; lines ' . $lines;
+		return implode( ', ', $parts ) . '; lines ' . self::line_counts()['total'];
 	}
 }

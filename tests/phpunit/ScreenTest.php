@@ -11,6 +11,7 @@ use Performant\IncomingStock\Admin\Screen;
 use Performant\IncomingStock\Admin\ShipmentsTable;
 use Performant\IncomingStock\Lifecycle;
 use Performant\IncomingStock\Shipments;
+use Performant\IncomingStock\Status;
 use WP_UnitTestCase;
 
 /**
@@ -25,6 +26,7 @@ class ScreenTest extends WP_UnitTestCase {
 		parent::set_up();
 		Lifecycle::install();
 		set_current_screen( 'dashboard' );
+		Status::forget();
 	}
 
 	/**
@@ -120,15 +122,35 @@ class ScreenTest extends WP_UnitTestCase {
 
 	public function test_query_budget_with_2000(): void {
 		global $wpdb;
-		$this->seed( 2000 );
-		$before = $wpdb->num_queries;
-		$table  = new ShipmentsTable();
+		$this->seed_with_lines( 2000 );
+		$user = self::factory()->user->create( array( 'role' => 'shop_manager' ) );
+		wp_set_current_user( $user );
+		Status::forget();
+		$ours  = 0;
+		$tally = static function ( $sql ) use ( &$ours, $wpdb ) {
+			if ( false !== strpos( $sql, $wpdb->prefix . 'perfinc_' ) ) {
+				++$ours;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $tally );
 		ob_start();
-		$table->prepare_items();
-		$table->views();
-		$table->display();
-		ob_end_clean();
-		$this->assertLessThanOrEqual( 6, $wpdb->num_queries - $before );
+		Screen::render();
+		$html = (string) ob_get_clean();
+		remove_filter( 'query', $tally );
+		$this->assertLessThanOrEqual( 6, $ours );
+		$this->assertStringContainsString( 'wp-list-table', $html );
+		$this->assertStringContainsString( 'perfinc-status', $html );
+		$this->assertStringContainsString( 'Copy diagnostics', $html );
+	}
+
+	private function seed_with_lines( int $n ): void {
+		global $wpdb;
+		$this->seed( $n );
+		$lines = Lifecycle::lines_table();
+		$ships = Lifecycle::shipments_table();
+		$wpdb->query( "UPDATE {$ships} SET expected = '2020-01-01' WHERE id % 5 = 0" ); // phpcs:ignore WordPress.DB
+		$wpdb->query( "INSERT INTO {$lines} (shipment_id, product_id, qty, received) SELECT id, 1, 5, 0 FROM {$ships}" ); // phpcs:ignore WordPress.DB
 	}
 
 	public function test_missing_tables_show_notice(): void {
