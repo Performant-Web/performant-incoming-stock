@@ -254,7 +254,7 @@ Edge cases to test: a product deleted after being added; a variation whose paren
 
 ## 14. Install, upgrade, deactivate, uninstall
 
-- **Install:** creates two tables, schedules the rollover. Nothing is shown outside the plugin's own screen.
+- **Install:** creates two tables, schedules the rollover. A lost rollover is scheduled again when the plugin's own screen opens, never on other admin screens (§10: they add no query). Nothing is shown outside the plugin's own screen.
 - **Upgrade:** versioned, idempotent migrations on `perfinc_db_version` (CORE C12); v0.1 is the first version.
 - **Deactivate:** stops the rollover, purges the product pages that showed a date (they should not keep it), keeps all data. The purge runs in the deactivating request, not queued, since queued actions cannot run once the plugin is off; on a network, on every site. While deactivated, no date shows.
 - **Uninstall:** removes both tables, the options and the scheduled action unless "Keep data" is ticked. Stock already added stays: that is the store's data. The options, the scheduled actions and our transients always go; "Keep data" keeps the two tables and the event log. On a network, every site, each by its own "Keep data". Deleting a network site drops its two tables whatever its "Keep data" says, as WordPress drops the site's other tables. The tick ("When the plugin is deleted", at the foot of the screen) shows only to users who can delete plugins.
