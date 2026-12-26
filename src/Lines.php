@@ -46,6 +46,23 @@ final class Lines {
 	}
 
 	/**
+	 * One line with its shipment's status, in one query.
+	 *
+	 * @param int $line_id Line ID.
+	 * @return array<string, int|string>|null The line plus `status`, or null.
+	 */
+	public static function find( int $line_id ): ?array {
+		global $wpdb;
+		$row = self::quietly(
+			fn() => $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
+				$wpdb->prepare( 'SELECT l.id, l.shipment_id, l.product_id, l.qty, l.received, s.status FROM %i l INNER JOIN %i s ON s.id = l.shipment_id WHERE l.id = %d', Lifecycle::lines_table(), Lifecycle::shipments_table(), $line_id ),
+				ARRAY_A
+			)
+		);
+		return is_array( $row ) ? self::cast( $row ) : null;
+	}
+
+	/**
 	 * Insert one line.
 	 *
 	 * @param int $shipment_id Shipment ID.
