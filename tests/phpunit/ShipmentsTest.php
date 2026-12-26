@@ -71,13 +71,15 @@ class ShipmentsTest extends WP_UnitTestCase {
 
 	public static function bad_input(): array {
 		return array(
-			'qty 0'         => array( 'A', '2030-01-01', array( array( 1, 0 ) ), 'perfinc_bad_qty' ),
-			'qty -1'        => array( 'A', '2030-01-01', array( array( 1, -1 ) ), 'perfinc_bad_qty' ),
-			'qty 1.5'       => array( 'A', '2030-01-01', array( array( 1, 1.5 ) ), 'perfinc_bad_qty' ),
-			'qty "1.5"'     => array( 'A', '2030-01-01', array( array( 1, '1.5' ) ), 'perfinc_bad_qty' ),
-			'bad date'      => array( 'A', '2027-02-30', array( array( 1, 1 ) ), 'perfinc_bad_date' ),
-			'long supplier' => array( str_repeat( 'a', 101 ), '2030-01-01', array( array( 1, 1 ) ), 'perfinc_bad_supplier' ),
-			'no lines'      => array( 'A', '2030-01-01', array(), 'perfinc_no_lines' ),
+			'qty 0'          => array( 'A', '2030-01-01', array( array( 1, 0 ) ), 'perfinc_bad_qty' ),
+			'qty -1'         => array( 'A', '2030-01-01', array( array( 1, -1 ) ), 'perfinc_bad_qty' ),
+			'qty 1.5'        => array( 'A', '2030-01-01', array( array( 1, 1.5 ) ), 'perfinc_bad_qty' ),
+			'qty "1.5"'      => array( 'A', '2030-01-01', array( array( 1, '1.5' ) ), 'perfinc_bad_qty' ),
+			'qty over max'   => array( 'A', '2030-01-01', array( array( 1, '4294967296' ) ), 'perfinc_bad_qty' ),
+			'lines over max' => array( 'A', '2030-01-01', array( array( 1, '3000000000' ), array( 1, '3000000000' ) ), 'perfinc_bad_qty' ),
+			'bad date'       => array( 'A', '2027-02-30', array( array( 1, 1 ) ), 'perfinc_bad_date' ),
+			'long supplier'  => array( str_repeat( 'a', 101 ), '2030-01-01', array( array( 1, 1 ) ), 'perfinc_bad_supplier' ),
+			'no lines'       => array( 'A', '2030-01-01', array(), 'perfinc_no_lines' ),
 		);
 	}
 
