@@ -16,7 +16,14 @@ class WC_Product {
 	public function get_formatted_name(): string {}
 	public function get_name(): string {}
 	public function get_sku(): string {}
+	public function is_in_stock(): bool {}
+	public function is_on_backorder(): bool {}
+	public function get_parent_id(): int {}
+	/** @return int[] */
+	public function get_children(): array {}
 }
+
+class WC_Product_Variation extends WC_Product {}
 
 class WC_Product_Simple extends WC_Product {}
 

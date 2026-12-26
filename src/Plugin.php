@@ -34,6 +34,10 @@ final class Plugin {
 			Admin\Screen::register();
 		}
 
+		if ( ! is_admin() || wp_doing_ajax() ) {
+			Display\ExpectedLine::register();
+		}
+
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 
