@@ -14,6 +14,8 @@ import { wpCli } from '../utils/debug-log';
 // (admin bar, admin menu, footer), which isn't ours to fix. Select2's rendered product search
 // (.select2-container) is WooCommerce's own markup, drawn over our labelled select; it is left out.
 const PLUGIN = 'performant-incoming-stock/performant-incoming-stock';
+// A fixed SKU, not a timestamp: no real clock in a test or its fixture (QUALITY §8.1 item 4).
+const SKU = 'PERFINC-A11Y';
 const AXE = require.resolve( 'axe-core/axe.min.js' );
 const TAGS = [ 'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa' ];
 const FAIL_ON = [ 'serious', 'critical' ];
@@ -66,12 +68,21 @@ test.describe( 'Org pain suite: accessibility', () => {
 	let productId = 0;
 
 	test.beforeAll( async ( { requestUtils } ) => {
+		// A product left by an earlier run would hold the SKU; clear it before making ours.
+		const stale = await requestUtils.rest< { id: number }[] >( { method: 'GET', path: `/wc/v3/products?sku=${ SKU }` } );
+		for ( const old of stale ) {
+			await requestUtils.rest( { method: 'DELETE', path: `/wc/v3/products/${ old.id }?force=true` } );
+		}
 		const product = await requestUtils.rest< { id: number } >( {
 			method: 'POST',
 			path: '/wc/v3/products',
-			data: { name: 'A11y product', sku: `PERFINC-A11Y-${ Date.now() }`, type: 'simple', regular_price: '5', manage_stock: true, stock_quantity: 0 },
+			data: { name: 'A11y product', sku: SKU, type: 'simple', regular_price: '5', manage_stock: true, stock_quantity: 0 },
 		} );
 		productId = product.id;
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.rest( { method: 'DELETE', path: `/wc/v3/products/${ productId }?force=true` } );
 	} );
 
 	test.beforeEach( async ( { requestUtils } ) => {
