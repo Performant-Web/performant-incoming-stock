@@ -58,7 +58,10 @@ async function shipmentFlow( { page, admin, browser, requestUtils }: Fixtures ):
 	const theme = wpCli( 'theme list --status=active --field=name' ).trim();
 	const classic = wpCli( 'theme list --field=name' ).split( '\n' ).map( ( name ) => name.trim() ).find( ( name ) => name === 'storefront' )
 		?? wpCli( 'theme list --field=name' ).split( '\n' ).map( ( name ) => name.trim() ).find( ( name ) => name && name !== theme );
+	// A store that is "coming soon" shows a logged-out visitor that page, not the product (as in cache.spec.ts).
+	const comingSoon = wpCli( 'option get woocommerce_coming_soon' ).trim();
 	try {
+		wpCli( 'option update woocommerce_coming_soon no' );
 		if ( classic ) {
 			wpCli( `theme activate ${ classic }` );
 		}
@@ -69,6 +72,7 @@ async function shipmentFlow( { page, admin, browser, requestUtils }: Fixtures ):
 		await visitor.close();
 	} finally {
 		wpCli( `theme activate ${ theme }` );
+		wpCli( `option update woocommerce_coming_soon ${ comingSoon }` );
 	}
 
 	await admin.visitAdminPage( 'admin.php', 'page=perfinc' );
