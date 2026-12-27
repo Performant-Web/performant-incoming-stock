@@ -56,23 +56,30 @@ async function shipmentFlow( { page, admin, browser, requestUtils }: Fixtures ):
 	await expect( page.getByText( 'Shipment saved.' ) ).toBeVisible();
 
 	const theme = wpCli( 'theme list --status=active --field=name' ).trim();
-	const classic = wpCli( 'theme list --field=name' ).split( '\n' ).map( ( name ) => name.trim() ).find( ( name ) => name === 'storefront' )
-		?? wpCli( 'theme list --field=name' ).split( '\n' ).map( ( name ) => name.trim() ).find( ( name ) => name && name !== theme );
+	// Block themes don't print the expected line, so only a classic theme counts. Use an installed one, else install storefront.
+	const installed = wpCli( `eval 'foreach ( wp_get_themes() as $slug => $t ) { if ( ! $t->is_block_theme() ) { echo $slug . "\\n"; } }'` )
+		.split( '\n' ).map( ( name ) => name.trim() ).filter( Boolean );
+	const classic = installed[ 0 ] ?? 'storefront';
+	const installedHere = installed.length === 0;
 	// A store that is "coming soon" shows a logged-out visitor that page, not the product (as in cache.spec.ts).
 	const comingSoon = wpCli( 'option get woocommerce_coming_soon' ).trim();
 	try {
-		wpCli( 'option update woocommerce_coming_soon no' );
-		if ( classic ) {
-			wpCli( `theme activate ${ classic }` );
+		if ( installedHere ) {
+			wpCli( 'theme install storefront' );
 		}
+		wpCli( 'option update woocommerce_coming_soon no' );
+		wpCli( `theme activate ${ classic }` );
 		const visitor = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
 		const shop = await visitor.newPage();
 		await shop.goto( product.permalink );
-		await expect( shop.locator( '.perfinc-expected' ) ).toContainText( 'Expected on' );
+		await expect( shop.locator( '.perfinc-expected' ), `expected line on theme ${ classic }` ).toContainText( 'Expected on' );
 		await visitor.close();
 	} finally {
 		wpCli( `theme activate ${ theme }` );
 		wpCli( `option update woocommerce_coming_soon ${ comingSoon }` );
+		if ( installedHere ) {
+			wpCli( 'theme delete storefront' );
+		}
 	}
 
 	await admin.visitAdminPage( 'admin.php', 'page=perfinc' );
