@@ -10,6 +10,8 @@ namespace Performant\IncomingStock\Tests;
 
 use Performant\IncomingStock\Lifecycle;
 use Performant\IncomingStock\Privacy;
+use Performant\IncomingStock\Receiver;
+use Performant\IncomingStock\Shipments;
 use WP_UnitTestCase;
 
 /**
@@ -22,6 +24,17 @@ class NoPersonalDataTest extends WP_UnitTestCase {
 	 */
 	private const SHIPMENT_COLUMNS = array( 'id', 'supplier', 'expected', 'status', 'created' );
 	private const LINE_COLUMNS     = array( 'id', 'shipment_id', 'product_id', 'qty', 'received' );
+
+	/**
+	 * The customer and the supplier marker for the exporter test.
+	 */
+	private const PRIVACY_EMAIL   = 'perfinc-privacy@example.com';
+	private const SUPPLIER_MARKER = 'Perfinc Privacy Marker Supplies';
+
+	/**
+	 * Most pages one exporter may return before the test fails.
+	 */
+	private const MAX_PAGES = 50;
 
 	/**
 	 * Column names that would signal a person's details.
@@ -93,6 +106,84 @@ class NoPersonalDataTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( Privacy::POLICY_TEXT, $text );
 		$this->assertSame( 1, substr_count( $text, Privacy::POLICY_TEXT ) );
+	}
+
+	/**
+	 * Run every registered exporter for an email, following each one's pages (capped, so a broken exporter cannot loop).
+	 *
+	 * @param string $email Customer email.
+	 * @return array[] Exported items.
+	 */
+	private function export_items( string $email ): array {
+		$items = array();
+		foreach ( apply_filters( 'wp_privacy_personal_data_exporters', array() ) as $id => $exporter ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+			$page = 1;
+			do {
+				$result = call_user_func( $exporter['callback'], $email, $page );
+				$items  = array_merge( $items, $result['data'] ?? array() );
+				$done   = (bool) ( $result['done'] ?? true );
+				++$page;
+			} while ( ! $done && $page <= self::MAX_PAGES );
+			$this->assertTrue( $done, "Exporter {$id} did not finish within " . self::MAX_PAGES . ' pages.' );
+		}
+		return $items;
+	}
+
+	/**
+	 * Every value an exported item carries, as text: its group and item IDs and each data value.
+	 *
+	 * @param array $item One exported item.
+	 * @return string[]
+	 */
+	private function values_of( array $item ): array {
+		$values = array( (string) ( $item['group_id'] ?? '' ), (string) ( $item['item_id'] ?? '' ) );
+		foreach ( $item['data'] ?? array() as $pair ) {
+			$value    = $pair['value'] ?? '';
+			$values[] = is_scalar( $value ) ? (string) $value : wp_json_encode( $value );
+		}
+		return $values;
+	}
+
+	/**
+	 * A WooCommerce order for the customer's email, for one product (no checkout, no clock).
+	 *
+	 * @param int $product_id Product ID.
+	 */
+	private function order_for_customer( int $product_id ): void {
+		$user  = self::factory()->user->create( array( 'user_email' => self::PRIVACY_EMAIL ) );
+		$order = wc_create_order( array( 'customer_id' => $user ) );
+		$order->set_billing_email( self::PRIVACY_EMAIL );
+		$order->add_product( wc_get_product( $product_id ), 1 );
+		$order->calculate_totals();
+		$order->save();
+	}
+
+	public function test_registered_exporters_find_nothing_of_ours_for_a_customer_on_a_shipment() {
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Privacy test product' );
+		$product->set_manage_stock( true );
+		$product->set_stock_quantity( 5 );
+		$product->save();
+		$shipment = Shipments::create( self::SUPPLIER_MARKER, '2030-01-01', array( array( $product->get_id(), 10 ) ) );
+		$line     = Shipments::get( $shipment )['lines'][0]['id'];
+		Receiver::receive_line( $line, 0, 4 );
+		$this->order_for_customer( $product->get_id() );
+
+		$items = $this->export_items( self::PRIVACY_EMAIL );
+		// The order must be exported, or the loop below proves nothing.
+		$this->assertNotEmpty( $items, 'The customer order should be exported.' );
+
+		$ids = array( (string) $shipment, (string) $line );
+		foreach ( $items as $item ) {
+			// The customer's own email echoes back and carries the plugin's prefix, so only group and item IDs are checked for it.
+			$this->assertFalse( stripos( (string) ( $item['group_id'] ?? '' ), 'perfinc' ), 'An exported group is ours.' );
+			$this->assertFalse( stripos( (string) ( $item['item_id'] ?? '' ), 'perfinc' ), 'An exported item is ours.' );
+			foreach ( $this->values_of( $item ) as $value ) {
+				$this->assertStringNotContainsString( self::SUPPLIER_MARKER, $value );
+				$this->assertNotContains( $value, $ids, 'An exported value is one of our shipment or line IDs.' );
+				$this->assertStringNotContainsString( 'perfinc_', $value, "An exported value names one of our options: {$value}" );
+			}
+		}
 	}
 
 	public function test_readme_has_external_services_section_saying_none() {
