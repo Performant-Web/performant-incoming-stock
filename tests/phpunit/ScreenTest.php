@@ -125,11 +125,12 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->seed_with_lines( 2000 );
 		$user = self::factory()->user->create( array( 'role' => 'shop_manager' ) );
 		wp_set_current_user( $user );
+		wp_get_current_user()->add_cap( 'manage_woocommerce' ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's.
 		Status::forget();
-		$ours  = 0;
+		$ours  = array();
 		$tally = static function ( $sql ) use ( &$ours, $wpdb ) {
 			if ( false !== strpos( $sql, $wpdb->prefix . 'perfinc_' ) ) {
-				++$ours;
+				$ours[] = $sql;
 			}
 			return $sql;
 		};
@@ -138,7 +139,11 @@ class ScreenTest extends WP_UnitTestCase {
 		Screen::render();
 		$html = (string) ob_get_clean();
 		remove_filter( 'query', $tally );
-		$this->assertLessThanOrEqual( 6, $ours );
+		$this->assertLessThanOrEqual(
+			6,
+			count( $ours ),
+			sprintf( "%d queries of ours (SPEC §10 allows 6):\n%s", count( $ours ), implode( "\n", $ours ) )
+		);
 		$this->assertStringContainsString( 'wp-list-table', $html );
 		$this->assertStringContainsString( 'perfinc-status', $html );
 		$this->assertStringContainsString( 'Copy diagnostics', $html );
