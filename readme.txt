@@ -11,11 +11,11 @@ Record a shipment on its way. Sold-out products show "expected on" its date, and
 
 == Description ==
 
-Performant Incoming Stock is in development and not yet released.
+Performant Incoming Stock keeps a record of stock that is on its way from a supplier. While a sold-out product has an open shipment with a date today or later, shoppers see "Expected on <date>" on its product page. When the shipment arrives, you receive it and the stock goes up.
 
 * Record a shipment: supplier name, expected date, products and quantities.
-* Shoppers see "Expected on <date>" on a sold-out product while an open shipment has a future date.
-* Receiving a shipment adds what arrived to stock, with WooCommerce's own stock increase.
+* Shoppers see "Expected on <date>" on a sold-out product (out of stock or on backorder) while an open shipment has a date today or later.
+* Receiving a shipment adds what arrived to stock, using WooCommerce's own stock increase. A product that does not manage stock is marked received, and its stock is not changed.
 * Cancel a shipment, or delete it if nothing has been received.
 
 == Privacy ==
@@ -29,9 +29,13 @@ This plugin connects to no external services.
 == Changelog ==
 
 = 0.1.0 =
-* In development.
-* Requires WooCommerce 11.2 or later. If WooCommerce is missing or too old, the plugin does nothing and says so on the Plugins screen.
+* First release. Requires WooCommerce 11.2 or later. If WooCommerce is missing or too old, the plugin does nothing and says so on the Plugins screen.
+* Record a shipment under WooCommerce → Incoming Stock: supplier, expected date, products and quantities. Edit an open shipment's date or quantities, cancel it, or delete it if nothing has been received.
+* Receive a whole shipment or part of it. The confirm page says how much will be added to each product's stock, and a double submit adds it once.
+* Shoppers see "Expected on <date>" on a sold-out product while an open shipment has a date today or later. The product's page is refreshed when a shipment changes and when a date passes.
+* Beside each line, the shipment screen says what receiving will do for that product, including products that do not manage stock and variations.
 * WP-CLI: `wp performant-incoming list` prints the shipments (read-only; `--status`, `--fields`, `--format`).
-* Deactivating clears the pages that showed an expected date; deleting the plugin removes its tables, options and scheduled actions, unless "Keep shipments and the event log when the plugin is deleted" is ticked on WooCommerce → Incoming Stock.
 * A status header (green, amber or red, with the cause and the fix) at the top of WooCommerce → Incoming Stock, a Site Health test for the daily job, and a Copy diagnostics box to paste into a support request.
+* Deactivating stops the daily job and clears the cached product pages that showed an expected date. Your shipments are kept.
+* Deleting the plugin removes its tables, options, transients and scheduled jobs, unless "Keep shipments and the event log when the plugin is deleted" is ticked at the foot of WooCommerce → Incoming Stock (shown to users who can delete plugins). Stock already added to products stays.
 * A privacy-policy suggestion under Settings → Privacy. The plugin stores no personal data and connects to no external services.
