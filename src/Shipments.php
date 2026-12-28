@@ -196,22 +196,24 @@ final class Shipments {
 	 */
 	public static function page( array $args = array() ): array {
 		global $wpdb;
-		$status  = isset( $args['status'] ) && in_array( $args['status'], array( 'open', 'received', 'cancelled' ), true ) ? $args['status'] : '';
-		$dir     = isset( $args['order'] ) && 'desc' === strtolower( (string) $args['order'] ) ? 'DESC' : 'ASC';
-		$orderby = isset( $args['orderby'] ) && 'status' === $args['orderby']
-			? "s.status {$dir}, s.expected ASC, s.id ASC"
-			: "s.expected {$dir}, s.id ASC";
-		$offset  = ( max( 1, (int) ( $args['paged'] ?? 1 ) ) - 1 ) * self::PER_PAGE;
-		$where   = '' === $status ? '' : $wpdb->prepare( 'WHERE s.status = %s', $status );
-
-		$total = Lines::quietly( fn() => $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i s {$where}", Lifecycle::shipments_table() ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared; $where is prepared above.
-		$sql   = $wpdb->prepare(
-			"SELECT s.id, s.supplier, s.expected, s.status, s.created, COUNT(l.id) AS `lines`, COALESCE(SUM(l.qty), 0) AS units, COALESCE(SUM(l.received), 0) AS units_received FROM %i s LEFT JOIN %i l ON l.shipment_id = s.id {$where} GROUP BY s.id ORDER BY {$orderby} LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where is prepared; $orderby is built from a whitelist.
-			Lifecycle::shipments_table(),
-			Lifecycle::lines_table(),
-			self::PER_PAGE,
-			$offset
-		);
+		$status = isset( $args['status'] ) && in_array( $args['status'], array( 'open', 'received', 'cancelled' ), true ) ? $args['status'] : '';
+		$dir    = isset( $args['order'] ) && 'desc' === strtolower( (string) $args['order'] ) ? 'DESC' : 'ASC';
+		$offset = ( max( 1, (int) ( $args['paged'] ?? 1 ) ) - 1 ) * self::PER_PAGE;
+		// Each query is one literal: the sort is chosen here, never interpolated into SQL.
+		$by_status = isset( $args['orderby'] ) && 'status' === $args['orderby'];
+		$desc      = 'DESC' === $dir;
+		// An empty status matches every row: the filter is a placeholder pair, so no prepared fragment is interpolated.
+		$params = array( Lifecycle::shipments_table(), Lifecycle::lines_table(), $status, $status, self::PER_PAGE, $offset );
+		if ( $by_status ) {
+			$sql = $desc
+				? $wpdb->prepare( 'SELECT s.id, s.supplier, s.expected, s.status, s.created, COUNT(l.id) AS `lines`, COALESCE(SUM(l.qty), 0) AS units, COALESCE(SUM(l.received), 0) AS units_received FROM %i s LEFT JOIN %i l ON l.shipment_id = s.id WHERE ( %s = \'\' OR s.status = %s ) GROUP BY s.id ORDER BY s.status DESC, s.expected ASC, s.id ASC LIMIT %d OFFSET %d', ...$params ) // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders -- Spread from $params.
+				: $wpdb->prepare( 'SELECT s.id, s.supplier, s.expected, s.status, s.created, COUNT(l.id) AS `lines`, COALESCE(SUM(l.qty), 0) AS units, COALESCE(SUM(l.received), 0) AS units_received FROM %i s LEFT JOIN %i l ON l.shipment_id = s.id WHERE ( %s = \'\' OR s.status = %s ) GROUP BY s.id ORDER BY s.status ASC, s.expected ASC, s.id ASC LIMIT %d OFFSET %d', ...$params ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders -- Spread from $params.
+		} else {
+			$sql = $desc
+				? $wpdb->prepare( 'SELECT s.id, s.supplier, s.expected, s.status, s.created, COUNT(l.id) AS `lines`, COALESCE(SUM(l.qty), 0) AS units, COALESCE(SUM(l.received), 0) AS units_received FROM %i s LEFT JOIN %i l ON l.shipment_id = s.id WHERE ( %s = \'\' OR s.status = %s ) GROUP BY s.id ORDER BY s.expected DESC, s.id ASC LIMIT %d OFFSET %d', ...$params ) // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders -- Spread from $params.
+				: $wpdb->prepare( 'SELECT s.id, s.supplier, s.expected, s.status, s.created, COUNT(l.id) AS `lines`, COALESCE(SUM(l.qty), 0) AS units, COALESCE(SUM(l.received), 0) AS units_received FROM %i s LEFT JOIN %i l ON l.shipment_id = s.id WHERE ( %s = \'\' OR s.status = %s ) GROUP BY s.id ORDER BY s.expected ASC, s.id ASC LIMIT %d OFFSET %d', ...$params ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders -- Spread from $params.
+		}
+		$total = Lines::quietly( fn() => $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i s WHERE ( %s = '' OR s.status = %s )", Lifecycle::shipments_table(), $status, $status ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared.
 		$rows  = Lines::quietly( fn() => $wpdb->get_results( $sql, ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
 		$rows  = is_array( $rows ) ? $rows : array();
 		foreach ( $rows as &$row ) {
