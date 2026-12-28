@@ -224,6 +224,40 @@ class ShipmentFormTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->total() );
 	}
 
+	/**
+	 * Cancel and delete refuse a missing, other-action or other-shipment nonce and change nothing.
+	 *
+	 * @dataProvider bad_referers
+	 * @param string $handler Handler method name.
+	 * @param string $sent    Nonce action the request carries ('' for none).
+	 * @param bool   $other   Whether the nonce is for a different shipment.
+	 */
+	public function test_cancel_and_delete_refuse_a_bad_nonce( string $handler, string $sent, bool $other ): void {
+		$product = $this->product();
+		$id      = Shipments::create( 'S', '2030-01-01', array( array( $product, 10 ) ) );
+		$post    = array( 'id' => $id );
+		if ( '' !== $sent ) {
+			$nonce_id         = $other ? $id + 1 : $id;
+			$post['_wpnonce'] = wp_create_nonce( $sent . $nonce_id );
+		}
+
+		$this->assertStringStartsWith( 'die 403', $this->call( array( ShipmentForm::class, $handler ), $post ) );
+		$this->assertSame( 'open', Shipments::get( $id )['status'] );
+		$this->assertSame( 10, Lines::for_shipment( $id )[0]['qty'] );
+		$this->assertSame( 1, $this->total() );
+	}
+
+	public function bad_referers(): array {
+		return array(
+			'cancel, no nonce'       => array( 'cancel', '', false ),
+			'cancel, delete nonce'   => array( 'cancel', 'perfinc_delete_', false ),
+			'cancel, other shipment' => array( 'cancel', 'perfinc_cancel_', true ),
+			'delete, no nonce'       => array( 'delete', '', false ),
+			'delete, cancel nonce'   => array( 'delete', 'perfinc_cancel_', false ),
+			'delete, other shipment' => array( 'delete', 'perfinc_delete_', true ),
+		);
+	}
+
 	public function test_lowering_below_received_is_refused(): void {
 		$product = $this->product();
 		$id      = Shipments::create( 'S', '2030-01-01', array( array( $product, 10 ) ) );
