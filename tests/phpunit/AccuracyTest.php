@@ -19,7 +19,7 @@ use Performant\IncomingStock\Status;
 use WP_UnitTestCase;
 
 /**
- * One known state, each screen claim compared with its source.
+ * One known state, each screen claim compared with literal expectations taken from the fixture.
  */
 class AccuracyTest extends WP_UnitTestCase {
 
@@ -89,6 +89,15 @@ class AccuracyTest extends WP_UnitTestCase {
 		$this->assertTrue( Lines::add_received( (int) $line, 0, 3 ) );
 	}
 
+	/**
+	 * Remove what the tests scheduled or cached, so nothing leaks into later tests.
+	 */
+	public function tear_down(): void {
+		RolloverJob::unschedule();
+		Status::forget();
+		parent::tear_down();
+	}
+
 	private function product( string $status ): \WC_Product_Simple {
 		$product = new \WC_Product_Simple();
 		$product->set_name( 'A' . wp_generate_password( 5, false ) );
@@ -130,26 +139,54 @@ class AccuracyTest extends WP_UnitTestCase {
 		return wp_date( get_option( 'date_format' ), strtotime( $date . ' 12:00 ' . wp_timezone_string() ) );
 	}
 
+	/**
+	 * The next rollover time from the scheduler the plugin uses, or false when none is pending.
+	 *
+	 * @return int|false
+	 */
+	private function next_rollover() {
+		return Jobs::uses_action_scheduler()
+			? as_next_scheduled_action( RolloverJob::HOOK, null, Jobs::GROUP )
+			: wp_next_scheduled( RolloverJob::HOOK );
+	}
+
 	public function test_list_rows_match_the_records(): void {
 		$rows = $this->rendered_rows();
-		foreach ( array( $this->past_id, $this->future_id, $this->cancelled_id ) as $id ) {
-			$record = Shipments::get( $id );
-			$lines  = Lines::for_shipment( $id );
-			$units  = array_sum( array_map( fn( $l ) => (int) $l['qty'], $lines ) );
-			$got    = array_sum( array_map( fn( $l ) => (int) $l['received'], $lines ) );
-			$passed = 'open' === $record['status'] && $record['expected'] < current_time( 'Y-m-d' );
 
+		// Literal expectations from the fixture, not computed from the records under test.
+		$expected_rows = array(
+			$this->past_id      => array(
+				'expected' => $this->formatted( $this->past_date ) . ' (passed)',
+				'units'    => '0 of 4',
+				'status'   => 'Open',
+				'lines'    => '1',
+			),
+			$this->future_id    => array(
+				'expected' => $this->formatted( $this->future_date ),
+				'units'    => '3 of 10',
+				'status'   => 'Open',
+				'lines'    => '1',
+			),
+			$this->cancelled_id => array(
+				'expected' => $this->formatted( $this->future_date ),
+				'units'    => '0 of 6',
+				'status'   => 'Cancelled',
+				'lines'    => '1',
+			),
+		);
+		foreach ( $expected_rows as $id => $want ) {
 			$this->assertArrayHasKey( $id, $rows );
-			$expected = $this->formatted( $record['expected'] ) . ( $passed ? ' (passed)' : '' );
-			$this->assertSame( $expected, $rows[ $id ]['expected'], "Expected column of #$id" );
-			$this->assertSame( "$got of $units", $rows[ $id ]['units'], "Units column of #$id" );
-			$this->assertSame( ucfirst( $record['status'] ), $rows[ $id ]['status'], "Status column of #$id" );
-			$this->assertSame( (string) count( $lines ), $rows[ $id ]['lines'], "Lines column of #$id" );
+			$this->assertSame( $want['expected'], $rows[ $id ]['expected'], "Expected column of #$id" );
+			$this->assertSame( $want['units'], $rows[ $id ]['units'], "Units column of #$id" );
+			$this->assertSame( $want['status'], $rows[ $id ]['status'], "Status column of #$id" );
+			$this->assertSame( $want['lines'], $rows[ $id ]['lines'], "Lines column of #$id" );
 		}
-		$this->assertSame( '3 of 10', $rows[ $this->future_id ]['units'] );
-		$this->assertStringContainsString( '(passed)', $rows[ $this->past_id ]['expected'] );
-		$this->assertStringNotContainsString( '(passed)', $rows[ $this->future_id ]['expected'] );
-		$this->assertStringNotContainsString( '(passed)', $rows[ $this->cancelled_id ]['expected'] );
+
+		// Sanity check only: the records are what the literals above assume.
+		$this->assertSame( 'open', Shipments::get( $this->past_id )['status'] );
+		$this->assertSame( $this->past_date, Shipments::get( $this->past_id )['expected'] );
+		$this->assertSame( 'cancelled', Shipments::get( $this->cancelled_id )['status'] );
+		$this->assertCount( 1, Lines::for_shipment( $this->future_id ) );
 	}
 
 	public function test_shopper_line_is_the_earliest_open_date_not_passed_and_stock_is_untouched(): void {
@@ -175,24 +212,26 @@ class AccuracyTest extends WP_UnitTestCase {
 		ob_start();
 		StatusHeader::render();
 		$html = wp_strip_all_tags( (string) ob_get_clean() );
-		$this->assertStringContainsString( "$open open shipments.", $html );
-		$this->assertStringContainsString( "$past line is past its expected date", $html );
+		$this->assertStringContainsString( '2 open shipments.', $html );
+		$this->assertStringContainsString( '1 line is past its expected date', $html );
 		$counts = Status::status_counts();
 		$this->assertSame( 2, $counts['open'] );
 		$this->assertSame( 1, $counts['cancelled'] );
-		$this->assertSame( (string) $open, Status::report()['Open shipments'] );
-		$this->assertSame( (string) $past, Status::report()['Lines past date'] );
+		$this->assertSame( '2', Status::report()['Open shipments'] );
+		$this->assertSame( '1', Status::report()['Lines past date'] );
 	}
 
 	public function test_site_health_follows_the_scheduled_job(): void {
 		RolloverJob::ensure_scheduled();
 		Status::forget();
+		$this->assertIsInt( $this->next_rollover() );
 		$this->assertTrue( Jobs::is_scheduled( RolloverJob::HOOK ) );
 		$this->assertSame( 'good', Status::site_health_test()['status'] );
 		$this->assertStringNotContainsString( 'not scheduled', Status::report()['Next rollover'] );
 
 		RolloverJob::unschedule();
 		Status::forget();
+		$this->assertFalse( $this->next_rollover() );
 		$this->assertFalse( Jobs::is_scheduled( RolloverJob::HOOK ) );
 		$this->assertSame( 'recommended', Status::site_health_test()['status'] );
 		$this->assertSame( 'not scheduled', Status::report()['Next rollover'] );
