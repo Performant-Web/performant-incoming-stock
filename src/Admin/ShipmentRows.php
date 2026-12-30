@@ -7,7 +7,10 @@
 
 namespace Performant\IncomingStock\Admin;
 
+use Performant\IncomingStock\Lines;
 use Performant\IncomingStock\ProductKinds;
+use Performant\IncomingStock\Shipments;
+use Performant\IncomingStock\ShipmentRules;
 use WP_Error;
 
 /**
@@ -105,17 +108,128 @@ final class ShipmentRows {
 	/**
 	 * A form row.
 	 *
-	 * @param int    $product  Product ID.
-	 * @param string $qty      Quantity as typed.
-	 * @param int    $received Units received.
+	 * @param int    $product   Product ID.
+	 * @param string $qty       Quantity as typed.
+	 * @param int    $received  Units received.
+	 * @param string $unit_cost Unit cost as typed.
 	 * @return array<string, mixed>
 	 */
-	public static function row( int $product, string $qty, int $received ): array {
+	public static function row( int $product, string $qty, int $received, string $unit_cost = '' ): array {
 		return array(
-			'product'  => $product,
-			'qty'      => $qty,
-			'received' => $received,
-			'error'    => '',
+			'product'   => $product,
+			'qty'       => $qty,
+			'received'  => $received,
+			'unit_cost' => $unit_cost,
+			'error'     => '',
 		);
+	}
+
+	/**
+	 * Check the unit costs, freight, duty, fees and allocation of a form state; messages go beside the field.
+	 *
+	 * @param array<string, mixed> $state Form state.
+	 * @return array<string, mixed> The state with messages.
+	 */
+	public static function check_costs( array $state ): array {
+		$message = self::amount_message();
+		foreach ( $state['rows'] as $i => $row ) {
+			$cost = self::to_amount( (string) ( $row['unit_cost'] ?? '' ) );
+			if ( '' !== $cost && '' === $row['error'] && ! ShipmentRules::is_amount( $cost ) ) {
+				$state['rows'][ $i ]['error'] = $message;
+			}
+		}
+		foreach ( array( 'freight', 'duty', 'fees' ) as $key ) {
+			$amount = self::to_amount( (string) ( $state[ $key ] ?? '' ) );
+			if ( '' !== $amount && ! ShipmentRules::is_amount( $amount ) ) {
+				$state['errors'][ $key ] = $message;
+			}
+		}
+		if ( ! in_array( $state['allocation'] ?? 'value', ShipmentRules::ALLOCATIONS, true ) ) {
+			$state['errors']['general'] = __( 'Choose how to share the costs: by value, by quantity or by weight.', 'performant-incoming-stock' );
+		}
+		return $state;
+	}
+
+	/**
+	 * An amount as typed, with the store's decimal separator turned into a dot. '' stays ''.
+	 *
+	 * @param string $typed Text from the form.
+	 */
+	public static function to_amount( string $typed ): string {
+		$separator = wc_get_price_decimal_separator();
+		$typed     = trim( $typed );
+		return '.' === $separator ? $typed : str_replace( $separator, '.', $typed );
+	}
+
+	/**
+	 * A stored amount as the form shows it: no trailing zeros, the store's separator; '' for none.
+	 *
+	 * @param string|null $stored       Amount from the database, or null.
+	 * @param bool        $blank_zero   Whether 0 shows as an empty field.
+	 */
+	public static function display_amount( ?string $stored, bool $blank_zero ): string {
+		if ( null === $stored || '' === $stored ) {
+			return '';
+		}
+		$shown = false === strpos( $stored, '.' ) ? $stored : rtrim( rtrim( $stored, '0' ), '.' );
+		if ( '' === $shown || ( $blank_zero && '0' === $shown ) ) {
+			return '';
+		}
+		return str_replace( '.', wc_get_price_decimal_separator(), $shown );
+	}
+
+	/**
+	 * Save freight, duty, fees and the method on the shipment, and each line's unit cost.
+	 *
+	 * @param int                  $id    Shipment ID.
+	 * @param array<string, mixed> $state Checked form state.
+	 * @return true|WP_Error
+	 */
+	public static function store_costs( int $id, array $state ) {
+		$charges = array();
+		foreach ( array( 'freight', 'duty', 'fees' ) as $key ) {
+			$amount    = self::to_amount( $state[ $key ] );
+			$charges[] = '' === $amount ? '0' : $amount;
+		}
+		$done = Shipments::set_costs( $id, $charges[0], $charges[1], $charges[2], $state['allocation'] );
+		if ( is_wp_error( $done ) ) {
+			return $done;
+		}
+		$costs = array();
+		foreach ( $state['rows'] as $row ) {
+			$cost                           = self::to_amount( (string) $row['unit_cost'] );
+			$costs[ (int) $row['product'] ] = '' === $cost ? ( $costs[ (int) $row['product'] ] ?? null ) : $cost;
+		}
+		foreach ( Lines::for_shipment( $id ) as $line ) {
+			if ( ! Lines::set_unit_cost( (int) $line['id'], $costs[ (int) $line['product_id'] ] ?? null ) ) {
+				return new WP_Error( 'perfinc_db', __( 'The costs could not be saved. Please try again.', 'performant-incoming-stock' ) );
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * An errors array with nothing in it.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function no_errors(): array {
+		return array(
+			'supplier' => '',
+			'expected' => '',
+			'general'  => '',
+			'freight'  => '',
+			'duty'     => '',
+			'fees'     => '',
+		);
+	}
+
+	/**
+	 * The message for an amount that is not allowed.
+	 */
+	private static function amount_message(): string {
+		$places = min( 4, max( 0, (int) wc_get_price_decimals() ) );
+		/* translators: %d: number of decimals. */
+		return sprintf( _n( 'Enter an amount of 0 or more, with at most %d decimal.', 'Enter an amount of 0 or more, with at most %d decimals.', $places, 'performant-incoming-stock' ), $places );
 	}
 }

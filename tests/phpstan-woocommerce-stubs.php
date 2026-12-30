@@ -29,5 +29,12 @@ class WC_Product_Simple extends WC_Product {}
 
 function wc_get_price_decimals(): int {}
 
+function wc_get_price_decimal_separator(): string {}
+
+function get_woocommerce_currency_symbol(): string {}
+
+/** @param mixed $price */
+function wc_price( $price ): string {}
+
 /** @param mixed $product */
 function wc_get_product( $product = false ): WC_Product|false {}
