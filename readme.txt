@@ -1,4 +1,5 @@
 === Performant Incoming Stock ===
+Contributors: performantweb
 Tags: incoming stock, expected date, backorder, inventory, woocommerce
 Requires at least: 6.8
 Tested up to: 7.2
