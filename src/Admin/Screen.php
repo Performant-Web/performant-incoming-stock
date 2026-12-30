@@ -76,6 +76,11 @@ final class Screen {
 			esc_url( self::url( array( 'action' => 'add' ) ) ),
 			esc_html__( 'Add shipment', 'performant-incoming-stock' )
 		);
+		printf(
+			'<a href="%s" class="page-title-action">%s</a>',
+			esc_url( self::url( array( 'action' => 'reorder' ) ) ),
+			esc_html__( 'Reorder report', 'performant-incoming-stock' )
+		);
 		if ( ! Status::tables_exist() ) {
 			StatusHeader::render();
 		} else {
@@ -98,7 +103,9 @@ final class Screen {
 		$id       = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification -- Changes nothing.
 		$action   = self::requested_action();
 		$shipment = $id ? Shipments::get( $id ) : null;
-		if ( 'add' === $action ) {
+		if ( 'reorder' === $action ) {
+			self::render_reorder();
+		} elseif ( 'add' === $action ) {
 			ShipmentFormView::form( ShipmentForm::state_for( 0 ) );
 		} elseif ( $shipment && 'edit' === $action && in_array( $shipment['status'], array( 'open', 'received' ), true ) ) {
 			ShipmentFormView::form( ShipmentForm::state_for( $id ) );
@@ -116,6 +123,19 @@ final class Screen {
 			self::render_list();
 			StatusHeader::render_diagnostics();
 		}
+	}
+
+	/**
+	 * Print the reorder report: a heading, the table, a link back.
+	 */
+	private static function render_reorder(): void {
+		$table = new ReorderTable();
+		$table->prepare_items();
+		echo '<h2>' . esc_html__( 'Reorder report', 'performant-incoming-stock' ) . '</h2>';
+		printf( '<p><a href="%s">%s</a></p>', esc_url( self::url() ), esc_html__( '← Shipments', 'performant-incoming-stock' ) );
+		echo '<form method="get"><input type="hidden" name="page" value="' . esc_attr( self::SLUG ) . '"><input type="hidden" name="action" value="reorder">';
+		$table->display();
+		echo '</form>';
 	}
 
 	/**
