@@ -184,7 +184,7 @@ final class Screen {
 		printf(
 			'<p><label><input type="checkbox" name="perfinc_keep_data" value="1" %s> %s</label></p>',
 			checked( (bool) get_option( Lifecycle::KEEP_OPTION, false ), true, false ),
-			esc_html__( 'Keep shipments and the event log when the plugin is deleted', 'performant-incoming-stock' )
+			esc_html__( 'Keep shipments, reorder settings and the event log when the plugin is deleted', 'performant-incoming-stock' )
 		);
 		submit_button( __( 'Save', 'performant-incoming-stock' ), 'secondary', 'submit', false );
 		echo '</form>';

@@ -26,7 +26,7 @@ final class Lifecycle {
 	public const VERSION_OPTION = 'perfinc_db_version';
 
 	/**
-	 * Option holding the "Keep data" choice: '1' keeps the tables and the event log on uninstall (autoload off).
+	 * Option holding the "Keep data" choice: '1' keeps the tables, the reorder settings and the event log on uninstall (autoload off).
 	 */
 	public const KEEP_OPTION = 'perfinc_keep_data';
 
@@ -107,10 +107,24 @@ final class Lifecycle {
 		);
 		if ( ! $keep ) {
 			delete_option( Core\Events::OPTION );
+			self::delete_reorder_meta();
 			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i, %i', self::lines_table(), self::shipments_table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
 		}
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
 		wp_cache_delete( 'alloptions', 'options' );
+	}
+
+	/**
+	 * Remove the reorder settings from every product of this site, in one query. Our own keys only.
+	 */
+	private static function delete_reorder_meta(): void {
+		global $wpdb;
+		$keys = Admin\ReorderFields::META_KEYS;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Removing our own meta on uninstall.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key IN (%s, %s, %s)", $keys[0], $keys[1], $keys[2] ) );
+		if ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_group' ) ) {
+			wp_cache_flush_group( 'post_meta' );
+		}
 	}
 
 	/**

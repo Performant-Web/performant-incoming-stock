@@ -48,6 +48,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Admin\Screen::register();
+			Admin\ReorderFields::register();
 			Status::register();
 			Privacy::register();
 		}

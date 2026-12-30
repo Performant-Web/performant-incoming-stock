@@ -179,6 +179,45 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->pending() );
 	}
 
+	/**
+	 * Two products with reorder settings and another meta of their own.
+	 *
+	 * @return int[]
+	 */
+	private function seed_reorder(): array {
+		$ids = array( $this->product(), $this->product() );
+		foreach ( $ids as $id ) {
+			foreach ( array( '_perfinc_reorder_point', '_perfinc_lead_days', '_perfinc_target' ) as $key ) {
+				update_post_meta( $id, $key, '4' );
+			}
+			update_post_meta( $id, '_other_plugin', 'stays' );
+		}
+		return $ids;
+	}
+
+	public function test_uninstall_removes_reorder_settings_from_every_product_and_leaves_other_meta(): void {
+		$ids = $this->seed_reorder();
+		$this->run_uninstall_file();
+
+		foreach ( $ids as $id ) {
+			foreach ( array( '_perfinc_reorder_point', '_perfinc_lead_days', '_perfinc_target' ) as $key ) {
+				$this->assertFalse( metadata_exists( 'post', $id, $key ), $key );
+			}
+			$this->assertSame( 'stays', get_post_meta( $id, '_other_plugin', true ) );
+			$this->assertSame( 3, wc_get_product( $id )->get_stock_quantity() );
+		}
+	}
+
+	public function test_keep_data_keeps_reorder_settings(): void {
+		$ids = $this->seed_reorder();
+		update_option( Lifecycle::KEEP_OPTION, '1', false );
+		$this->run_uninstall_file();
+
+		foreach ( $ids as $id ) {
+			$this->assertSame( '4', get_post_meta( $id, '_perfinc_target', true ) );
+		}
+	}
+
 	public function test_uninstall_twice_is_quiet(): void {
 		global $wpdb;
 		$this->run_uninstall_file();
@@ -301,7 +340,7 @@ class UninstallTest extends WP_UnitTestCase {
 		Screen::render_keep_data();
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( 'When the plugin is deleted', $html );
-		$this->assertStringContainsString( 'Keep shipments and the event log when the plugin is deleted', $html );
+		$this->assertStringContainsString( 'Keep shipments, reorder settings and the event log when the plugin is deleted', $html );
 		$this->assertMatchesRegularExpression( '/name="perfinc_keep_data" value="1"\s+checked/', $html );
 		$this->assertStringContainsString( 'value="perfinc_keep_data"', $html );
 	}
