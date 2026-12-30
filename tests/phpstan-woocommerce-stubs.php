@@ -21,6 +21,13 @@ class WC_Product {
 	public function get_parent_id(): int {}
 	/** @return int[] */
 	public function get_children(): array {}
+	public function get_weight(): string {}
+	public function get_stock_quantity(): ?int {}
+	/** @return float|null */
+	public function get_cogs_value() {}
+	/** @param float|null $value */
+	public function set_cogs_value( $value ): void {}
+	public function save(): int {}
 }
 
 class WC_Product_Variation extends WC_Product {}

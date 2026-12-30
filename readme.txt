@@ -17,6 +17,7 @@ Performant Incoming Stock keeps a record of stock that is on its way from a supp
 * Shoppers see "Expected on <date>" on a sold-out product (out of stock or on backorder) while an open shipment has a date today or later.
 * Receiving a shipment adds what arrived to stock, using WooCommerce's own stock increase. A product that does not manage stock is marked received, and its stock is not changed.
 * Cancel a shipment, or delete it if nothing has been received.
+* Apply a received shipment's landed cost (unit cost plus a share of freight, duty and fees) to WooCommerce's Cost of Goods Sold field, after a preview of the old and new cost per product. Needs Cost of Goods Sold turned on in WooCommerce.
 
 == Privacy ==
 
@@ -27,6 +28,9 @@ Performant Incoming Stock stores no personal data. It keeps a list of incoming s
 This plugin connects to no external services.
 
 == Changelog ==
+
+= Unreleased =
+* Apply landed cost: preview old and new cost per product, confirm, and WooCommerce's cost field is written once per line.
 
 = 0.1.0 =
 * First release. Requires WooCommerce 11.2 or later. If WooCommerce is missing or too old, the plugin does nothing and says so on the Plugins screen.

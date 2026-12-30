@@ -93,6 +93,25 @@ final class ShipmentFormView {
 		}
 		echo '</tbody></table>';
 		self::read_only_costs( $shipment );
+		self::cost_link( $shipment );
+	}
+
+	/**
+	 * The "Apply landed cost" link, when the shipment is not cancelled and something has been received.
+	 *
+	 * @param array<string, mixed> $shipment A row from Shipments::get().
+	 */
+	private static function cost_link( array $shipment ): void {
+		if ( 'cancelled' === $shipment['status'] || ! array_filter( array_column( $shipment['lines'], 'received' ) ) ) {
+			return;
+		}
+		$url = Screen::url(
+			array(
+				'action' => 'cost',
+				'id'     => (int) $shipment['id'],
+			)
+		);
+		printf( '<p><a href="%s" class="button">%s</a></p>', esc_url( $url ), esc_html__( 'Apply landed cost', 'performant-incoming-stock' ) );
 	}
 
 	/**
