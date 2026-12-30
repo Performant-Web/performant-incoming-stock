@@ -294,4 +294,124 @@ class ShipmentFormTest extends WP_UnitTestCase {
 		$this->assertNull( Shipments::get( $id ) );
 		$this->assertSame( array(), Lines::for_shipment( $id ) );
 	}
+
+	public function test_costs_are_stored_with_unit_costs(): void {
+		$a = $this->product();
+		$b = $this->product();
+		$r = $this->save(
+			array(
+				'product'    => array( $a, $b ),
+				'qty'        => array( '5', '7' ),
+				'unit_cost'  => array( '2.50', '8' ),
+				'freight'    => '12',
+				'duty'       => '3.10',
+				'fees'       => '',
+				'allocation' => 'weight',
+			)
+		);
+		$this->assertStringContainsString( 'notice=saved', $r );
+		$shipment = Shipments::page()['rows'][0];
+		$saved    = Shipments::get( $shipment['id'] );
+		$this->assertSame( array( 12.0, 3.1, 0.0 ), array( (float) $saved['freight'], (float) $saved['duty'], (float) $saved['fees'] ) );
+		$this->assertSame( 'weight', $saved['allocation'] );
+		$this->assertSame( array( 2.5, 8.0 ), array_map( 'floatval', array_column( Lines::for_shipment( $shipment['id'] ), 'unit_cost' ) ) );
+	}
+
+	public function test_decimal_comma_is_stored_with_a_dot(): void {
+		update_option( 'woocommerce_price_decimal_sep', ',' );
+		$a = $this->product();
+		$this->save(
+			array(
+				'product'   => array( $a ),
+				'qty'       => array( '5' ),
+				'unit_cost' => array( '2,50' ),
+				'freight'   => '1,5',
+			)
+		);
+		$shipment = Shipments::page()['rows'][0];
+		$this->assertSame( 2.5, (float) Lines::for_shipment( $shipment['id'] )[0]['unit_cost'] );
+		$this->assertSame( 1.5, (float) Shipments::get( $shipment['id'] )['freight'] );
+		$this->assertSame( '2,5', ShipmentForm::state_for( (int) $shipment['id'] )['rows'][0]['unit_cost'] );
+		delete_option( 'woocommerce_price_decimal_sep' );
+	}
+
+	/**
+	 * A bad amount keeps the form and stores nothing.
+	 *
+	 * @dataProvider bad_amounts
+	 * @param string $field Field with the bad amount.
+	 * @param string $value The amount.
+	 */
+	public function test_bad_amount_stores_nothing( string $field, string $value ): void {
+		$a    = $this->product();
+		$post = array(
+			'product'   => array( $a ),
+			'qty'       => array( '5' ),
+			'unit_cost' => array( '' ),
+		);
+		if ( 'unit_cost' === $field ) {
+			$post['unit_cost'] = array( $value );
+		} else {
+			$post[ $field ] = $value;
+		}
+		$r = $this->save( $post );
+		$this->assertStringContainsString( 'action=add', $r );
+		$this->assertSame( 0, $this->total() );
+		$state = ShipmentForm::state_for( 0 );
+		$shown = 'unit_cost' === $field ? $state['rows'][0]['error'] : $state['errors'][ $field ];
+		$this->assertSame( 'Enter an amount of 0 or more, with at most 2 decimals.', $shown );
+	}
+
+	public function bad_amounts(): array {
+		return array(
+			'negative freight' => array( 'freight', '-1' ),
+			'text freight'     => array( 'freight', 'abc' ),
+			'three decimals'   => array( 'unit_cost', '1.234' ),
+			'exponent duty'    => array( 'duty', '1e3' ),
+		);
+	}
+
+	public function test_costs_can_be_saved_on_received_but_not_cancelled(): void {
+		$product = $this->product();
+		$id      = Shipments::create( 'S', '2030-01-01', array( array( $product, 2 ) ) );
+		Lines::add_received( Lines::for_shipment( $id )[0]['id'], 0, 2 );
+		Shipments::mark_received_if_full( $id );
+		$r = $this->save(
+			array(
+				'id'        => $id,
+				'product'   => array( $product ),
+				'unit_cost' => array( '4' ),
+				'freight'   => '9',
+			)
+		);
+		$this->assertStringContainsString( 'notice=saved', $r );
+		$this->assertSame( 9.0, (float) Shipments::get( $id )['freight'] );
+		$this->assertSame( 4.0, (float) Lines::for_shipment( $id )[0]['unit_cost'] );
+		$this->assertSame( 2, Lines::for_shipment( $id )[0]['qty'] );
+
+		$cancelled = Shipments::create( 'S', '2030-01-01', array( array( $product, 2 ) ) );
+		Shipments::cancel( $cancelled );
+		$r = $this->save(
+			array(
+				'id'      => $cancelled,
+				'freight' => '9',
+			)
+		);
+		$this->assertStringContainsString( 'notice=not_open', $r );
+		$this->assertSame( 0.0, (float) Shipments::get( $cancelled )['freight'] );
+	}
+
+	public function test_editor_cannot_save_costs(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$a = $this->product();
+		$r = $this->save(
+			array(
+				'product' => array( $a ),
+				'qty'     => array( '5' ),
+				'freight' => '5',
+			)
+		);
+		$this->assertStringStartsWith( 'die 403', $r );
+		$this->assertSame( 0, $this->total() );
+	}
 }

@@ -164,6 +164,13 @@ final class ShipmentsTable extends \WP_List_Table {
 			$cancel             = wp_nonce_url( admin_url( 'admin-post.php?action=perfinc_cancel&id=' . $id ), 'perfinc_cancel_' . $id );
 			$actions['cancel']  = sprintf( '<a href="%s">%s</a>', esc_url( $cancel ), esc_html__( 'Cancel', 'performant-incoming-stock' ) );
 		}
+		if ( 'received' === $item['status'] ) {
+			$edit_args        = array(
+				'action' => 'edit',
+				'id'     => $id,
+			);
+			$actions['costs'] = sprintf( '<a href="%s">%s</a>', esc_url( Screen::url( $edit_args ) ), esc_html__( 'Edit costs', 'performant-incoming-stock' ) );
+		}
 		if ( 0 === (int) $item['units_received'] ) {
 			$delete_args       = array(
 				'action' => 'delete',

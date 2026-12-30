@@ -35,35 +35,34 @@ final class ShipmentForm {
 		self::require_capability();
 		$id       = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
 		$existing = $id ? Shipments::get( $id ) : null;
-		if ( $id && ( null === $existing || 'open' !== $existing['status'] ) ) {
+		if ( $id && ( null === $existing || ! in_array( $existing['status'], array( 'open', 'received' ), true ) ) ) {
 			self::go( array( 'notice' => 'not_open' ) );
 		}
-		$state = array(
-			'id'       => $id,
-			'supplier' => self::posted( 'supplier' ),
-			'expected' => self::posted( 'expected' ),
-			'rows'     => self::rows(),
-			'errors'   => array(
-				'supplier' => '',
-				'expected' => '',
-				'general'  => '',
-			),
-		);
-		$lines = ShipmentRows::check_rows( $state, $existing['lines'] ?? array() );
-		$state = $lines['state'];
-		$clean = ShipmentRules::validate( $state['supplier'], $state['expected'], $lines['pairs'] );
-		if ( is_wp_error( $clean ) ) {
-			ShipmentRows::note_error( $state, $clean, (bool) $lines['bad_rows'] );
+		$costs_only = null !== $existing && 'received' === $existing['status'];
+		$state      = self::posted_state( $id, $existing, $costs_only );
+		if ( ! $costs_only ) {
+			$lines = ShipmentRows::check_rows( $state, $existing['lines'] ?? array() );
+			$state = $lines['state'];
+			$clean = ShipmentRules::validate( $state['supplier'], $state['expected'], $lines['pairs'] );
+			if ( is_wp_error( $clean ) ) {
+				ShipmentRows::note_error( $state, $clean, (bool) $lines['bad_rows'] );
+			}
 		}
+		$state  = ShipmentRows::check_costs( $state );
 		$result = null;
 		if ( ! ShipmentRows::has_errors( $state ) ) {
-			$result = $id ? Shipments::update( $id, $state['supplier'], $state['expected'], $lines['pairs'] ) : Shipments::create( $state['supplier'], $state['expected'], $lines['pairs'] );
+			if ( $costs_only ) {
+				$result = true;
+			} else {
+				$result = $id ? Shipments::update( $id, $state['supplier'], $state['expected'], $lines['pairs'] ) : Shipments::create( $state['supplier'], $state['expected'], $lines['pairs'] );
+			}
+			$saved_id = $id ? $id : (int) ( is_int( $result ) ? $result : 0 );
+			$result   = is_wp_error( $result ) ? $result : ShipmentRows::store_costs( $saved_id, $state );
 			if ( is_wp_error( $result ) ) {
 				$state['errors']['general'] = $result->get_error_message();
 			}
 		}
-		if ( ! ShipmentRows::has_errors( $state ) && isset( $result ) ) {
-			$saved_id = $id ? $id : (int) ( is_int( $result ) ? $result : 0 );
+		if ( ! $costs_only && ! ShipmentRows::has_errors( $state ) && isset( $result ) ) {
 			CachePurge::after_change( array_merge( CachePurge::shipment_products( $saved_id ), array_map( 'intval', array_column( $existing['lines'] ?? array(), 'product_id' ) ) ) );
 		}
 		if ( ShipmentRows::has_errors( $state ) ) {
@@ -107,6 +106,38 @@ final class ShipmentForm {
 	}
 
 	/**
+	 * The state built from the request. A received shipment keeps its saved supplier, date and lines.
+	 *
+	 * @param int                       $id         Shipment ID, 0 to add.
+	 * @param array<string, mixed>|null $existing   The saved shipment.
+	 * @param bool                      $costs_only Whether only costs can change.
+	 * @return array<string, mixed>
+	 */
+	private static function posted_state( int $id, ?array $existing, bool $costs_only ): array {
+		$rows = self::rows();
+		if ( $costs_only && $existing ) {
+			$costs = array_column( $rows, 'unit_cost', 'product' );
+			$rows  = array();
+			foreach ( $existing['lines'] as $line ) {
+				$rows[] = ShipmentRows::row( (int) $line['product_id'], (string) $line['qty'], (int) $line['received'], (string) ( $costs[ (int) $line['product_id'] ] ?? '' ) );
+			}
+		}
+		$allocation = self::posted( 'allocation' );
+		return array(
+			'id'         => $id,
+			'status'     => $existing['status'] ?? 'open',
+			'supplier'   => $costs_only && $existing ? (string) $existing['supplier'] : self::posted( 'supplier' ),
+			'expected'   => $costs_only && $existing ? (string) $existing['expected'] : self::posted( 'expected' ),
+			'rows'       => $rows,
+			'freight'    => self::posted( 'freight' ),
+			'duty'       => self::posted( 'duty' ),
+			'fees'       => self::posted( 'fees' ),
+			'allocation' => '' === $allocation ? 'value' : $allocation,
+			'errors'     => ShipmentRows::no_errors(),
+		);
+	}
+
+	/**
 	 * The form state to print for add (id 0) or edit: the saved shipment, or what the user typed before a refusal.
 	 *
 	 * @param int $id Shipment ID, 0 to add.
@@ -119,22 +150,29 @@ final class ShipmentForm {
 			return $kept;
 		}
 		$state = array(
-			'id'       => $id,
-			'supplier' => '',
-			'expected' => '',
-			'rows'     => array(),
-			'errors'   => array(
-				'supplier' => '',
-				'expected' => '',
-				'general'  => '',
-			),
+			'id'         => $id,
+			'status'     => 'open',
+			'supplier'   => '',
+			'expected'   => '',
+			'rows'       => array(),
+			'freight'    => '',
+			'duty'       => '',
+			'fees'       => '',
+			'allocation' => 'value',
+			'errors'     => ShipmentRows::no_errors(),
 		);
 		$saved = $id ? Shipments::get( $id ) : null;
 		if ( $saved ) {
 			$state['supplier'] = (string) $saved['supplier'];
 			$state['expected'] = (string) $saved['expected'];
+			foreach ( array( 'freight', 'duty', 'fees' ) as $key ) {
+				$state[ $key ] = ShipmentRows::display_amount( (string) $saved[ $key ], true );
+			}
+			$state['status']     = (string) $saved['status'];
+			$state['allocation'] = (string) $saved['allocation'];
 			foreach ( $saved['lines'] as $line ) {
-				$state['rows'][] = ShipmentRows::row( (int) $line['product_id'], (string) $line['qty'], (int) $line['received'] );
+				$cost            = isset( $line['unit_cost'] ) ? ShipmentRows::display_amount( (string) $line['unit_cost'], false ) : '';
+				$state['rows'][] = ShipmentRows::row( (int) $line['product_id'], (string) $line['qty'], (int) $line['received'], $cost );
 			}
 		}
 		return $state;
@@ -148,11 +186,12 @@ final class ShipmentForm {
 	private static function rows(): array {
 		$products = self::posted_list( 'product' );
 		$qtys     = self::posted_list( 'qty' );
+		$costs    = self::posted_list( 'unit_cost' );
 		$rows     = array();
 		foreach ( $products as $i => $product ) {
 			$qty = $qtys[ $i ] ?? '';
 			if ( '' !== $product || '' !== $qty ) {
-				$rows[] = ShipmentRows::row( (int) ( preg_match( '/^\d{1,18}$/', $product ) ? $product : 0 ), $qty, 0 );
+				$rows[] = ShipmentRows::row( (int) ( preg_match( '/^\d{1,18}$/', $product ) ? $product : 0 ), $qty, 0, $costs[ $i ] ?? '' );
 			}
 		}
 		return $rows;

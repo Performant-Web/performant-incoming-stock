@@ -99,7 +99,7 @@ final class Screen {
 		$shipment = $id ? Shipments::get( $id ) : null;
 		if ( 'add' === $action ) {
 			ShipmentFormView::form( ShipmentForm::state_for( 0 ) );
-		} elseif ( $shipment && 'edit' === $action && 'open' === $shipment['status'] ) {
+		} elseif ( $shipment && 'edit' === $action && in_array( $shipment['status'], array( 'open', 'received' ), true ) ) {
 			ShipmentFormView::form( ShipmentForm::state_for( $id ) );
 		} elseif ( $shipment && 'receive' === $action && 'open' === $shipment['status'] ) {
 			ReceiveForm::render( $shipment );

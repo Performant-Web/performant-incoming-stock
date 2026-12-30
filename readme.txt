@@ -34,6 +34,7 @@ This plugin connects to no external services.
 * Receive a whole shipment or part of it. The confirm page says how much will be added to each product's stock, and a double submit adds it once.
 * Shoppers see "Expected on <date>" on a sold-out product while an open shipment has a date today or later. The product's page is refreshed when a shipment changes and when a date passes.
 * Beside each line, the shipment screen says what receiving will do for that product, including products that do not manage stock and variations.
+* Enter a unit cost per line, and freight, duty and fees for the shipment, with how to split them (by value, quantity or weight). Costs can still be changed after a shipment is received. Nothing is written to your products yet.
 * WP-CLI: `wp performant-incoming list` prints the shipments (read-only; `--status`, `--fields`, `--format`).
 * A status header (green, amber or red, with the cause and the fix) at the top of WooCommerce → Incoming Stock, a Site Health test for the daily job, and a Copy diagnostics box to paste into a support request.
 * Deactivating stops the daily job and clears the cached product pages that showed an expected date. Your shipments are kept.

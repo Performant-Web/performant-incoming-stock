@@ -50,4 +50,13 @@ class ShipmentRulesTest extends WP_UnitTestCase {
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( $code, $result->get_error_code() );
 	}
+
+	public function test_amount_check(): void {
+		foreach ( array( '0', '0.00', '12.5' ) as $ok ) {
+			$this->assertTrue( ShipmentRules::is_amount( $ok ), $ok );
+		}
+		foreach ( array( '-0.01', '1e3', '1.234' ) as $bad ) {
+			$this->assertFalse( ShipmentRules::is_amount( $bad ), $bad );
+		}
+	}
 }
