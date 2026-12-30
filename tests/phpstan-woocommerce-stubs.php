@@ -28,11 +28,25 @@ class WC_Product {
 	/** @param float|null $value */
 	public function set_cogs_value( $value ): void {}
 	public function save(): int {}
+	/** @return mixed */
+	public function get_meta( string $key = '', bool $single = true, string $context = 'view' ) {}
+	/** @param mixed $value */
+	public function update_meta_data( string $key, $value, int $meta_id = 0 ): void {}
+	public function delete_meta_data( string $key ): void {}
 }
 
 class WC_Product_Variation extends WC_Product {}
 
 class WC_Product_Simple extends WC_Product {}
+
+class WC_Admin_Meta_Boxes {
+	public static function add_error( string $text ): void {}
+}
+
+/** @param array<string, mixed> $field */
+function woocommerce_wp_text_input( array $field, ?WC_Data $data = null ): void {}
+
+class WC_Data {}
 
 function wc_get_price_decimals(): int {}
 

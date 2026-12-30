@@ -100,6 +100,41 @@ class LifecycleMultisiteTest extends WP_UnitTestCase {
 		Lifecycle::activate( true );
 	}
 
+	private function post_with_reorder_meta_on( int $site_id ): int {
+		switch_to_blog( $site_id );
+		$id = self::factory()->post->create( array( 'post_type' => 'product' ) );
+		update_post_meta( $id, '_perfinc_reorder_point', '4' );
+		update_post_meta( $id, '_perfinc_lead_days', '7' );
+		update_post_meta( $id, '_perfinc_target', '20' );
+		restore_current_blog();
+		return $id;
+	}
+
+	private function reorder_meta_on( int $site_id, int $post_id ): int {
+		global $wpdb;
+		switch_to_blog( $site_id );
+		$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s", $post_id, $wpdb->esc_like( '_perfinc_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		restore_current_blog();
+		return $count;
+	}
+
+	public function test_uninstall_removes_reorder_settings_on_each_site_by_its_own_keep_data() {
+		$one = self::factory()->blog->create();
+		$two = self::factory()->blog->create();
+		Lifecycle::activate( true );
+		$post_one = $this->post_with_reorder_meta_on( $one );
+		$post_two = $this->post_with_reorder_meta_on( $two );
+		switch_to_blog( $two );
+		update_option( Lifecycle::KEEP_OPTION, '1', false );
+		restore_current_blog();
+
+		Lifecycle::uninstall();
+
+		$this->assertSame( 0, $this->reorder_meta_on( $one, $post_one ) );
+		$this->assertSame( 3, $this->reorder_meta_on( $two, $post_two ) );
+		Lifecycle::activate( true );
+	}
+
 	public function test_deleting_a_site_drops_its_tables() {
 		global $wpdb;
 		$id = self::factory()->blog->create();

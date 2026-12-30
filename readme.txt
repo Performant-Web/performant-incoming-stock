@@ -30,6 +30,7 @@ This plugin connects to no external services.
 == Changelog ==
 
 = Unreleased =
+* Reorder point, lead time (days) and target stock level on each stock-managed product and variation, in the Inventory tab. They are removed when the plugin is deleted, unless "Keep data" is ticked. The reorder report that uses them comes next.
 * Apply landed cost: preview old and new cost per product, confirm, and WooCommerce's cost field is written once per line.
 
 = 0.1.0 =

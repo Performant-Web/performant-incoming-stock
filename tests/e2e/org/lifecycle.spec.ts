@@ -35,10 +35,10 @@ test.describe( 'Org pain suite: lifecycle', () => {
 		await setPluginStatus( requestUtils, 'active' );
 		clearDebugLog();
 		await admin.visitAdminPage( 'admin.php', 'page=perfinc' );
-		await page.getByRole( 'checkbox', { name: 'Keep shipments and the event log when the plugin is deleted' } ).check();
+		await page.getByRole( 'checkbox', { name: 'Keep shipments, reorder settings and the event log when the plugin is deleted' } ).check();
 		await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
 		await expect( page.locator( '.notice-success', { hasText: 'Saved.' } ) ).toBeVisible();
-		await expect( page.getByRole( 'checkbox', { name: 'Keep shipments and the event log when the plugin is deleted' } ) ).toBeChecked();
+		await expect( page.getByRole( 'checkbox', { name: 'Keep shipments, reorder settings and the event log when the plugin is deleted' } ) ).toBeChecked();
 
 		await setPluginStatus( requestUtils, 'inactive' );
 		expect( wpCli( 'plugin uninstall performant-incoming-stock --skip-delete' ) ).toContain( 'Success' );
