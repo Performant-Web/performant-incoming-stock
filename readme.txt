@@ -33,6 +33,7 @@ This plugin connects to no external services.
 = Unreleased =
 * Reorder point, lead time (days) and target stock level on each stock-managed product and variation, in the Inventory tab. They are removed when the plugin is deleted, unless "Keep data" is ticked.
 * Reorder report under WooCommerce → Incoming Stock: products at or below their reorder point (or low stock threshold), paged, with stock, incoming and a suggested quantity.
+* "Download CSV" on the reorder report: every listed product, not only the current page. Text cells that spreadsheets could read as formulas are neutralised. The file goes to your browser only.
 * Apply landed cost: preview old and new cost per product, confirm, and WooCommerce's cost field is written once per line.
 
 = 0.1.0 =

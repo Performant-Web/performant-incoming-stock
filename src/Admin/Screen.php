@@ -31,6 +31,7 @@ final class Screen {
 		ShipmentForm::register();
 		ReceiveForm::register();
 		CostForm::register();
+		ReorderCsv::register();
 	}
 
 	/**
@@ -133,6 +134,11 @@ final class Screen {
 		$table->prepare_items();
 		echo '<h2>' . esc_html__( 'Reorder report', 'performant-incoming-stock' ) . '</h2>';
 		printf( '<p><a href="%s">%s</a></p>', esc_url( self::url() ), esc_html__( '← Shipments', 'performant-incoming-stock' ) );
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="' . esc_attr( ReorderCsv::ACTION ) . '">';
+		wp_nonce_field( ReorderCsv::ACTION );
+		printf( '<p><input type="submit" class="button" value="%s"></p>', esc_attr__( 'Download CSV', 'performant-incoming-stock' ) );
+		echo '</form>';
 		echo '<form method="get"><input type="hidden" name="page" value="' . esc_attr( self::SLUG ) . '"><input type="hidden" name="action" value="reorder">';
 		$table->display();
 		echo '</form>';
