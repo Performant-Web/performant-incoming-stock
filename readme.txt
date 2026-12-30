@@ -16,6 +16,7 @@ Performant Incoming Stock keeps a record of stock that is on its way from a supp
 * Record a shipment: supplier name, expected date, products and quantities.
 * Shoppers see "Expected on <date>" on a sold-out product (out of stock or on backorder) while an open shipment has a date today or later.
 * Receiving a shipment adds what arrived to stock, using WooCommerce's own stock increase. A product that does not manage stock is marked received, and its stock is not changed.
+* A reorder report lists products at or below their reorder point (or the low stock threshold) with incoming stock and a suggested quantity to order.
 * Cancel a shipment, or delete it if nothing has been received.
 * Apply a received shipment's landed cost (unit cost plus a share of freight, duty and fees) to WooCommerce's Cost of Goods Sold field, after a preview of the old and new cost per product. Needs Cost of Goods Sold turned on in WooCommerce.
 
@@ -30,7 +31,8 @@ This plugin connects to no external services.
 == Changelog ==
 
 = Unreleased =
-* Reorder point, lead time (days) and target stock level on each stock-managed product and variation, in the Inventory tab. They are removed when the plugin is deleted, unless "Keep data" is ticked. The reorder report that uses them comes next.
+* Reorder point, lead time (days) and target stock level on each stock-managed product and variation, in the Inventory tab. They are removed when the plugin is deleted, unless "Keep data" is ticked.
+* Reorder report under WooCommerce → Incoming Stock: products at or below their reorder point (or low stock threshold), paged, with stock, incoming and a suggested quantity.
 * Apply landed cost: preview old and new cost per product, confirm, and WooCommerce's cost field is written once per line.
 
 = 0.1.0 =
