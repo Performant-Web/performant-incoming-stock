@@ -4,7 +4,7 @@
  * `wp eval-file <this file> setup|state|cleanup`.
  *
  * - `setup`: makes a subscriber, a product that manages stock and an open shipment of 10 of it; prints their ids.
- * - `state`: prints the shipment count, the fixture shipment's status, its line's received count, the stock and the "Keep data" option.
+ * - `state`: prints the shipment count, the fixture shipment's status, its line's received count, how many lines had a cost applied, the stock and the "Keep data" option.
  * - `cleanup`: removes the subscriber, the product and the fixture shipment's rows.
  *
  * @package Performant\IncomingStock
@@ -52,6 +52,7 @@ if ( 'setup' === $perfinc_mode ) {
 			'status'    => $perfinc_status,
 			'lines'     => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE shipment_id = %d', Lifecycle::lines_table(), $perfinc_ids['shipment'] ) ),
 			'received'  => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(received) FROM %i WHERE shipment_id = %d', Lifecycle::lines_table(), $perfinc_ids['shipment'] ) ),
+			'costed'    => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE shipment_id = %d AND cost_applied IS NOT NULL', Lifecycle::lines_table(), $perfinc_ids['shipment'] ) ),
 			'stock'     => (int) wc_get_product( $perfinc_ids['product'] )->get_stock_quantity(),
 			'keep'      => (string) get_option( Lifecycle::KEEP_OPTION, '' ),
 		)

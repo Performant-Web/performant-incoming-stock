@@ -11,12 +11,20 @@ import { setPluginStatus } from '../utils/main-flow';
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [ 'admin_post_perfinc_cancel', 'admin_post_perfinc_delete', 'admin_post_perfinc_keep_data', 'admin_post_perfinc_receive', 'admin_post_perfinc_save' ];
+const ADMIN_POST: string[] = [
+	'admin_post_perfinc_apply_cost',
+	'admin_post_perfinc_cancel',
+	'admin_post_perfinc_delete',
+	'admin_post_perfinc_keep_data',
+	'admin_post_perfinc_receive',
+	'admin_post_perfinc_reorder_csv',
+	'admin_post_perfinc_save',
+];
 const FIXTURE = 'wp eval-file wp-content/plugins/performant-incoming-stock/tests/e2e/fixtures/security-state.php';
 const SUBSCRIBER = { log: 'perfinc_subscriber', pwd: 'perfinc-subscriber-pass' };
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
-type State = { shipments: number; status: string; lines: number; received: number; stock: number; keep: string };
+type State = { shipments: number; status: string; lines: number; received: number; costed: number; stock: number; keep: string };
 type Ids = { shipment: number; line: number };
 
 function fixture( mode: 'setup' | 'state' | 'cleanup' ): string {
@@ -34,13 +42,15 @@ async function nonceFor( client: APIRequestContext, action: string ): Promise< s
 	return ( ( await response.json() ) as Probe ).nonce;
 }
 
-/** The five admin-post actions, with the nonce action each one checks and the fields it reads. */
+/** The seven admin-post actions, with the nonce action each one checks and the fields it reads. */
 function requests( ids: Ids ): { action: string; nonceAction: string; fields: Record< string, string > }[] {
 	const id = String( ids.shipment );
 	return [
 		{ action: 'perfinc_save', nonceAction: 'perfinc_save', fields: { supplier: 'Intruder', expected: '2099-01-01' } },
+		{ action: 'perfinc_apply_cost', nonceAction: `perfinc_apply_cost_${ id }`, fields: { id } },
 		{ action: 'perfinc_cancel', nonceAction: `perfinc_cancel_${ id }`, fields: { id } },
 		{ action: 'perfinc_delete', nonceAction: `perfinc_delete_${ id }`, fields: { id } },
+		{ action: 'perfinc_reorder_csv', nonceAction: 'perfinc_reorder_csv', fields: {} },
 		{ action: 'perfinc_keep_data', nonceAction: 'perfinc_keep_data', fields: { perfinc_keep_data: '1' } },
 		{
 			action: 'perfinc_receive',
