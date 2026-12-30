@@ -20,6 +20,11 @@ final class ShipmentRules {
 	public const MAX_QTY = 4294967295;
 
 	/**
+	 * How freight, duty and fees may be spread over a shipment's lines (SPEC §7 Landed cost).
+	 */
+	public const ALLOCATIONS = array( 'value', 'quantity', 'weight' );
+
+	/**
 	 * Check the fields and merge repeated products.
 	 *
 	 * @param string                        $supplier Supplier.
@@ -57,6 +62,38 @@ final class ShipmentRules {
 			'supplier' => $supplier,
 			'lines'    => $merged,
 		);
+	}
+
+
+	/**
+	 * Check a shipment's freight, duty, fees and allocation method.
+	 *
+	 * @param string[] $amounts    Amounts in the store's currency.
+	 * @param string   $allocation One of ALLOCATIONS.
+	 * @return true|WP_Error
+	 */
+	public static function validate_costs( array $amounts, string $allocation ) {
+		foreach ( $amounts as $amount ) {
+			if ( ! self::is_amount( $amount ) ) {
+				return new WP_Error( 'perfinc_bad_amount', __( 'Each amount must be a number, 0 or more, with no more decimals than your store\'s prices.', 'performant-incoming-stock' ) );
+			}
+		}
+		if ( ! in_array( $allocation, self::ALLOCATIONS, true ) ) {
+			return new WP_Error( 'perfinc_bad_allocation', __( 'Choose how to share the costs: by value, by quantity or by weight.', 'performant-incoming-stock' ) );
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the text is a money amount the DECIMAL(19,4) columns hold: digits, 0 or more, with at most
+	 * the store's price decimals (and never more than 4).
+	 *
+	 * @param string $amount Input, a dot as the decimal separator.
+	 */
+	public static function is_amount( string $amount ): bool {
+		$places = min( 4, max( 0, (int) wc_get_price_decimals() ) );
+		$tail   = $places > 0 ? '(\.\d{1,' . $places . '})?' : '';
+		return 1 === preg_match( '/^\d{1,15}' . $tail . '$/', $amount );
 	}
 
 

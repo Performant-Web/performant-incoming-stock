@@ -61,7 +61,11 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 
 		$cols = $this->columns( Lifecycle::shipments_table() );
-		$this->assertSame( array( 'id', 'supplier', 'expected', 'status', 'created' ), array_keys( $cols ) );
+		$this->assertSame( array( 'id', 'supplier', 'expected', 'status', 'created', 'freight', 'duty', 'fees', 'allocation' ), array_keys( $cols ) );
+		foreach ( array( 'freight', 'duty', 'fees' ) as $c ) {
+			$this->assertStringStartsWith( 'decimal(19,4)|NO|0', $cols[ $c ] );
+		}
+		$this->assertStringStartsWith( 'varchar(10)|NO|value', $cols['allocation'] );
 		$this->assertStringStartsWith( 'bigint', $cols['id'] );
 		$this->assertStringContainsString( 'unsigned', $cols['id'] );
 		$this->assertStringContainsString( 'auto_increment', $cols['id'] );
@@ -75,7 +79,9 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertCount( 2, $idx );
 
 		$cols = $this->columns( Lifecycle::lines_table() );
-		$this->assertSame( array( 'id', 'shipment_id', 'product_id', 'qty', 'received' ), array_keys( $cols ) );
+		$this->assertSame( array( 'id', 'shipment_id', 'product_id', 'qty', 'received', 'unit_cost', 'cost_applied' ), array_keys( $cols ) );
+		$this->assertSame( 'decimal(19,4)|YES||', $cols['unit_cost'] );
+		$this->assertSame( 'datetime|YES||', $cols['cost_applied'] );
 		foreach ( array( 'shipment_id', 'product_id' ) as $c ) {
 			$this->assertStringContainsString( 'bigint', $cols[ $c ] );
 			$this->assertStringContainsString( 'unsigned', $cols[ $c ] );
@@ -93,7 +99,7 @@ class LifecycleTest extends WP_UnitTestCase {
 	public function test_version_is_recorded_and_autoloaded() {
 		$this->reset();
 		Lifecycle::activate();
-		$this->assertSame( '1', get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( '2', get_option( Lifecycle::VERSION_OPTION ) );
 		wp_cache_delete( 'alloptions', 'options' );
 		$this->assertArrayHasKey( Lifecycle::VERSION_OPTION, wp_load_alloptions() );
 	}
@@ -106,7 +112,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 		$this->assertSame( '', $wpdb->last_error );
 		$this->assertSame( $before, $wpdb->last_error );
-		$this->assertSame( '1', get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( '2', get_option( Lifecycle::VERSION_OPTION ) );
 	}
 
 	public function test_ensure_recreates_a_dropped_table_when_version_is_missing() {
@@ -116,7 +122,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		delete_option( Lifecycle::VERSION_OPTION );
 		$this->assertTrue( Lifecycle::ensure() );
 		$this->assertTrue( $this->table_exists( Lifecycle::lines_table() ) );
-		$this->assertSame( '1', get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( '2', get_option( Lifecycle::VERSION_OPTION ) );
 	}
 
 	public function test_ensure_with_current_version_runs_no_queries() {
@@ -151,6 +157,77 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->table_exists( Lifecycle::shipments_table() ) );
 		$this->assertTrue( $this->table_exists( Lifecycle::lines_table() ) );
 		$this->assertSame( 1, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::shipments_table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
-		$this->assertSame( '1', get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( '2', get_option( Lifecycle::VERSION_OPTION ) );
+	}
+
+	/**
+	 * Create the tables with the v1 statements, as a site on version 1 has them.
+	 */
+	private function install_v1(): void {
+		global $wpdb;
+		$this->reset();
+		$charset = $wpdb->get_charset_collate();
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		$wpdb->query( 'CREATE TABLE ' . Lifecycle::shipments_table() . " ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, supplier VARCHAR(100) NOT NULL DEFAULT '', expected DATE NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'open', created DATETIME NOT NULL, PRIMARY KEY  (id), KEY status_expected (status,expected) ) {$charset}" );
+		$wpdb->query( 'CREATE TABLE ' . Lifecycle::lines_table() . " ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, shipment_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL, qty INT UNSIGNED NOT NULL, received INT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY  (id), UNIQUE KEY shipment_product (shipment_id,product_id), KEY product_shipment (product_id,shipment_id) ) {$charset}" );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+		update_option( Lifecycle::VERSION_OPTION, '1', true );
+	}
+
+	private function row( string $table ): array {
+		global $wpdb;
+		return $wpdb->get_row( "SELECT * FROM {$table} ORDER BY id LIMIT 1", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+	}
+
+	public function test_ensure_migrates_a_v1_site_to_v2_keeping_every_value() {
+		global $wpdb;
+		$this->install_v1();
+		$wpdb->insert( Lifecycle::shipments_table(), self::SHIPMENT + array( 'status' => 'received' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$ship = (int) $wpdb->insert_id;
+		$line = array(
+			'shipment_id' => $ship,
+			'product_id'  => 42,
+			'qty'         => 7,
+			'received'    => 3,
+		);
+		$wpdb->insert( Lifecycle::lines_table(), $line ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		$this->assertTrue( Lifecycle::ensure() );
+		$this->assertSame( '2', get_option( Lifecycle::VERSION_OPTION ) );
+
+		$this->assertSame(
+			array(
+				'id'         => (string) $ship,
+				'supplier'   => 'Acme',
+				'expected'   => '2030-01-01',
+				'status'     => 'received',
+				'created'    => '2026-01-01 00:00:00',
+				'freight'    => '0.0000',
+				'duty'       => '0.0000',
+				'fees'       => '0.0000',
+				'allocation' => 'value',
+			),
+			$this->row( Lifecycle::shipments_table() )
+		);
+		$after = $this->row( Lifecycle::lines_table() );
+		$this->assertSame( array_map( 'strval', $line ), array_intersect_key( $after, $line ) );
+		$this->assertNull( $after['unit_cost'] );
+		$this->assertNull( $after['cost_applied'] );
+
+		$columns = array( $this->columns( Lifecycle::shipments_table() ), $this->columns( Lifecycle::lines_table() ) );
+		$rows    = array( $this->row( Lifecycle::shipments_table() ), $after );
+		$this->assertTrue( Lifecycle::install() );
+		$this->assertSame( '', $wpdb->last_error );
+		$this->assertSame( $columns, array( $this->columns( Lifecycle::shipments_table() ), $this->columns( Lifecycle::lines_table() ) ) );
+		$this->assertSame( $rows, array( $this->row( Lifecycle::shipments_table() ), $this->row( Lifecycle::lines_table() ) ) );
+		$this->assertSame( '2', get_option( Lifecycle::VERSION_OPTION ) );
+	}
+
+	public function test_has_column_is_false_for_a_missing_table_or_column() {
+		$this->install_v1();
+		$this->assertTrue( Lifecycle::has_column( Lifecycle::lines_table(), 'received' ) );
+		$this->assertFalse( Lifecycle::has_column( Lifecycle::lines_table(), 'cost_applied' ) );
+		$this->reset();
+		$this->assertFalse( Lifecycle::has_column( Lifecycle::lines_table(), 'received' ) );
 	}
 }

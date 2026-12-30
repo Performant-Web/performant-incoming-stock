@@ -38,7 +38,7 @@ final class Lines {
 		global $wpdb;
 		$rows = self::quietly(
 			fn() => $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
-				$wpdb->prepare( 'SELECT id, shipment_id, product_id, qty, received FROM %i WHERE shipment_id = %d ORDER BY id ASC', Lifecycle::lines_table(), $shipment_id ),
+				$wpdb->prepare( 'SELECT id, shipment_id, product_id, qty, received, unit_cost, cost_applied FROM %i WHERE shipment_id = %d ORDER BY id ASC', Lifecycle::lines_table(), $shipment_id ),
 				ARRAY_A
 			)
 		);
@@ -55,7 +55,7 @@ final class Lines {
 		global $wpdb;
 		$row = self::quietly(
 			fn() => $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
-				$wpdb->prepare( 'SELECT l.id, l.shipment_id, l.product_id, l.qty, l.received, s.status FROM %i l INNER JOIN %i s ON s.id = l.shipment_id WHERE l.id = %d', Lifecycle::lines_table(), Lifecycle::shipments_table(), $line_id ),
+				$wpdb->prepare( 'SELECT l.id, l.shipment_id, l.product_id, l.qty, l.received, l.unit_cost, l.cost_applied, s.status FROM %i l INNER JOIN %i s ON s.id = l.shipment_id WHERE l.id = %d', Lifecycle::lines_table(), Lifecycle::shipments_table(), $line_id ),
 				ARRAY_A
 			)
 		);
@@ -208,6 +208,49 @@ final class Lines {
 			$line_id,
 			$from + $n
 		);
+		$done = self::quietly( fn() => $wpdb->query( $sql ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
+		return 1 === $done;
+	}
+
+	/**
+	 * Set or clear a line's unit cost, the supplier's price per unit before freight and duty (SPEC §7 Landed cost).
+	 *
+	 * @param int         $line_id   Line ID.
+	 * @param string|null $unit_cost An amount in the store's currency, or null to clear it.
+	 * @return bool False for a bad amount or a database error.
+	 */
+	public static function set_unit_cost( int $line_id, ?string $unit_cost ): bool {
+		global $wpdb;
+		if ( null !== $unit_cost && ! ShipmentRules::is_amount( $unit_cost ) ) {
+			return false;
+		}
+		$done = self::quietly(
+			fn() => $wpdb->update( Lifecycle::lines_table(), array( 'unit_cost' => $unit_cost ), array( 'id' => $line_id ), array( '%s' ), array( '%d' ) ) // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
+		);
+		return false !== $done;
+	}
+
+	/**
+	 * Record that the line's cost was written to its product. True only when this call set it, so one click
+	 * applies a cost once (the same guard as Receive, exactly).
+	 *
+	 * @param int $line_id Line ID.
+	 */
+	public static function mark_cost_applied( int $line_id ): bool {
+		global $wpdb;
+		$sql  = $wpdb->prepare( 'UPDATE %i SET cost_applied = %s WHERE id = %d AND cost_applied IS NULL', Lifecycle::lines_table(), current_time( 'mysql', true ), $line_id );
+		$done = self::quietly( fn() => $wpdb->query( $sql ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
+		return 1 === $done;
+	}
+
+	/**
+	 * Clear the mark after the product write failed, so the cost can be applied again.
+	 *
+	 * @param int $line_id Line ID.
+	 */
+	public static function unmark_cost_applied( int $line_id ): bool {
+		global $wpdb;
+		$sql  = $wpdb->prepare( 'UPDATE %i SET cost_applied = NULL WHERE id = %d AND cost_applied IS NOT NULL', Lifecycle::lines_table(), $line_id );
 		$done = self::quietly( fn() => $wpdb->query( $sql ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
 		return 1 === $done;
 	}

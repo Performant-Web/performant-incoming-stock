@@ -79,4 +79,30 @@ class LinesTest extends WP_UnitTestCase {
 		$this->assertContains( $other, array_column( Lines::for_products( array( 5, 6 ) ), 'id' ) );
 		$this->assertSame( array(), Lines::for_products( array() ) );
 	}
+
+	public function test_set_unit_cost_stores_and_clears(): void {
+		update_option( 'woocommerce_price_num_decimals', '2' );
+		list( , $line ) = $this->line();
+		$this->assertNull( Lines::find( $line )['unit_cost'] );
+		$this->assertTrue( Lines::set_unit_cost( $line, '4.25' ) );
+		$this->assertSame( '4.2500', Lines::find( $line )['unit_cost'] );
+		$this->assertFalse( Lines::set_unit_cost( $line, '-1' ) );
+		$this->assertFalse( Lines::set_unit_cost( $line, '1.234' ) );
+		$this->assertSame( '4.2500', Lines::find( $line )['unit_cost'] );
+		$this->assertTrue( Lines::set_unit_cost( $line, null ) );
+		$this->assertNull( Lines::for_shipment( Lines::find( $line )['shipment_id'] )[0]['unit_cost'] );
+	}
+
+	public function test_mark_cost_applied_once_and_unmark(): void {
+		list( , $line ) = $this->line();
+		$this->assertNull( Lines::find( $line )['cost_applied'] );
+		$this->assertTrue( Lines::mark_cost_applied( $line ) );
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', Lines::find( $line )['cost_applied'] );
+		$this->assertFalse( Lines::mark_cost_applied( $line ), 'second click' );
+		$this->assertTrue( Lines::unmark_cost_applied( $line ) );
+		$this->assertNull( Lines::find( $line )['cost_applied'] );
+		$this->assertFalse( Lines::unmark_cost_applied( $line ) );
+		$this->assertTrue( Lines::mark_cost_applied( $line ) );
+		$this->assertFalse( Lines::mark_cost_applied( 999999 ) );
+	}
 }
