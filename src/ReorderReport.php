@@ -23,10 +23,11 @@ final class ReorderReport {
 	/**
 	 * One page of the report.
 	 *
-	 * @param int $paged Page number, from 1.
+	 * @param int $paged    Page number, from 1.
+	 * @param int $per_page Rows per page (the CSV download reads in larger batches).
 	 * @return array{rows: array<int, array<string, mixed>>, total: int, missing_lookup: bool}
 	 */
-	public static function page( int $paged ): array {
+	public static function page( int $paged, int $per_page = self::PER_PAGE ): array {
 		global $wpdb;
 		$empty = array(
 			'rows'           => array(),
@@ -43,8 +44,8 @@ final class ReorderReport {
 		if ( 0 === $total ) {
 			return $empty;
 		}
-		$offset = ( max( 1, $paged ) - 1 ) * self::PER_PAGE;
-		$sql    = $wpdb->prepare( "SELECT l.product_id, l.stock_quantity, p.post_parent, rp.meta_value AS point, lw.meta_value AS low {$from} ORDER BY l.stock_quantity ASC, l.product_id ASC LIMIT %d OFFSET %d", self::PER_PAGE, $offset ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- $from is prepared.
+		$offset = ( max( 1, $paged ) - 1 ) * $per_page;
+		$sql    = $wpdb->prepare( "SELECT l.product_id, l.stock_quantity, p.post_parent, rp.meta_value AS point, lw.meta_value AS low {$from} ORDER BY l.stock_quantity ASC, l.product_id ASC LIMIT %d OFFSET %d", $per_page, $offset ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- $from is prepared.
 		$found  = Lines::quietly( fn() => $wpdb->get_results( $sql, ARRAY_A ) ); // phpcs:ignore WordPress.DB, WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 		$found  = is_array( $found ) ? $found : array();
 		$ids    = array_map( fn( $row ) => (int) $row['product_id'], $found );
