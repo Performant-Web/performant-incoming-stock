@@ -77,7 +77,7 @@ final class Shipments {
 		global $wpdb;
 		$row = Lines::quietly(
 			fn() => $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
-				$wpdb->prepare( 'SELECT id, supplier, expected, status, created FROM %i WHERE id = %d', Lifecycle::shipments_table(), $id ),
+				$wpdb->prepare( 'SELECT id, supplier, expected, status, created, freight, duty, fees, allocation FROM %i WHERE id = %d', Lifecycle::shipments_table(), $id ),
 				ARRAY_A
 			)
 		);
@@ -128,6 +128,32 @@ final class Shipments {
 			return self::db_error();
 		}
 		return self::apply_plan( $id, $plan ) ? true : self::db_error();
+	}
+
+	/**
+	 * Store a shipment's freight, duty, fees and allocation method (SPEC §7 Landed cost). Not on a cancelled shipment.
+	 *
+	 * @param int    $id         Shipment ID.
+	 * @param string $freight    Freight in the store's currency.
+	 * @param string $duty       Duty in the store's currency.
+	 * @param string $fees       Other fees in the store's currency.
+	 * @param string $allocation value, quantity or weight.
+	 * @return true|WP_Error
+	 */
+	public static function set_costs( int $id, string $freight, string $duty, string $fees, string $allocation ) {
+		global $wpdb;
+		$valid = ShipmentRules::validate_costs( array( $freight, $duty, $fees ), $allocation );
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
+		$status = Lines::quietly( fn() => $wpdb->get_var( $wpdb->prepare( 'SELECT status FROM %i WHERE id = %d', Lifecycle::shipments_table(), $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
+		if ( null === $status || 'cancelled' === $status ) {
+			return new WP_Error( 'perfinc_cancelled', __( 'Costs can be entered only on a shipment that is not cancelled.', 'performant-incoming-stock' ) );
+		}
+		// The status is checked again in the update, so a cancel in between wins.
+		$sql  = $wpdb->prepare( "UPDATE %i SET freight = %s, duty = %s, fees = %s, allocation = %s WHERE id = %d AND status <> 'cancelled'", Lifecycle::shipments_table(), $freight, $duty, $fees, $allocation, $id );
+		$done = Lines::quietly( fn() => $wpdb->query( $sql ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Prepared above.
+		return false === $done ? self::db_error() : true;
 	}
 
 	/**

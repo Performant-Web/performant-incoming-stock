@@ -18,7 +18,7 @@ final class Lifecycle {
 	/**
 	 * Schema version. Raise it when the tables change; ensure() then runs install() again.
 	 */
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	/**
 	 * Option holding the installed schema version (autoloaded, tiny).
@@ -217,6 +217,20 @@ final class Lifecycle {
 	}
 
 	/**
+	 * Whether a table exists and has a column. False for a missing table, never a PHP warning.
+	 *
+	 * @param string $table  Full table name from shipments_table() or lines_table().
+	 * @param string $column Column name.
+	 */
+	public static function has_column( string $table, string $column ): bool {
+		global $wpdb;
+		$suppress = $wpdb->suppress_errors( true );
+		$found    = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $table, $wpdb->esc_like( $column ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A schema check, never cached.
+		$wpdb->suppress_errors( $suppress );
+		return null !== $found;
+	}
+
+	/**
 	 * Create or update the tables, then record the version. Safe to run again.
 	 *
 	 * @return true|WP_Error
@@ -237,6 +251,10 @@ final class Lifecycle {
   expected DATE NOT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'open',
   created DATETIME NOT NULL,
+  freight DECIMAL(19,4) NOT NULL DEFAULT 0,
+  duty DECIMAL(19,4) NOT NULL DEFAULT 0,
+  fees DECIMAL(19,4) NOT NULL DEFAULT 0,
+  allocation VARCHAR(10) NOT NULL DEFAULT 'value',
   PRIMARY KEY  (id),
   KEY status_expected (status,expected)
 ) {$charset};"
@@ -248,6 +266,8 @@ final class Lifecycle {
   product_id BIGINT UNSIGNED NOT NULL,
   qty INT UNSIGNED NOT NULL,
   received INT UNSIGNED NOT NULL DEFAULT 0,
+  unit_cost DECIMAL(19,4) NULL,
+  cost_applied DATETIME NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY shipment_product (shipment_id,product_id),
   KEY product_shipment (product_id,shipment_id)
@@ -255,8 +275,13 @@ final class Lifecycle {
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.SchemaChange
 
-		foreach ( array( $shipment, $lines ) as $table ) {
-			if ( ! self::table_exists( $table ) ) {
+		// The newest column of each table: present only when the last migration ran, so a failed one keeps the old version.
+		$newest = array(
+			$shipment => 'allocation',
+			$lines    => 'cost_applied',
+		);
+		foreach ( $newest as $table => $column ) {
+			if ( ! self::has_column( $table, $column ) ) {
 				return new WP_Error(
 					'perfinc_no_table',
 					__( 'The plugin could not create its tables. Check that the database user can create tables, then deactivate and activate the plugin.', 'performant-incoming-stock' )

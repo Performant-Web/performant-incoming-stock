@@ -223,4 +223,63 @@ class ShipmentsTest extends WP_UnitTestCase {
 		$this->assertSame( $empty, Shipments::page() );
 		$this->assertNull( Shipments::get( 1 ) );
 	}
+
+	public function test_get_returns_cost_defaults(): void {
+		$ship = Shipments::get( $this->make() );
+		$this->assertSame( array( '0.0000', '0.0000', '0.0000', 'value' ), array( $ship['freight'], $ship['duty'], $ship['fees'], $ship['allocation'] ) );
+	}
+
+	public function test_set_costs_stores_amounts_and_allocation(): void {
+		update_option( 'woocommerce_price_num_decimals', '2' );
+		$id = $this->make();
+		$this->assertTrue( Shipments::set_costs( $id, '12.50', '0', '3', 'weight' ) );
+		$ship = Shipments::get( $id );
+		$this->assertSame( array( '12.5000', '0.0000', '3.0000', 'weight' ), array( $ship['freight'], $ship['duty'], $ship['fees'], $ship['allocation'] ) );
+		$this->assertTrue( Shipments::set_costs( $id, '12.50', '0', '3', 'weight' ), 'saving the same values again' );
+	}
+
+	/**
+	 * Bad costs are refused with their code and nothing is stored.
+	 *
+	 * @dataProvider bad_costs
+	 * @param array  $args Freight, duty, fees, allocation.
+	 * @param string $code Expected error code.
+	 */
+	public function test_set_costs_refuses_bad_input( array $args, string $code ): void {
+		update_option( 'woocommerce_price_num_decimals', '2' );
+		$id     = $this->make();
+		$result = Shipments::set_costs( $id, ...$args );
+		$this->assertWPError( $result );
+		$this->assertSame( $code, $result->get_error_code() );
+		$this->assertSame( '0.0000', Shipments::get( $id )['freight'] );
+		$this->assertSame( 'value', Shipments::get( $id )['allocation'] );
+	}
+
+	public static function bad_costs(): array {
+		return array(
+			'negative'        => array( array( '-1', '0', '0', 'value' ), 'perfinc_bad_amount' ),
+			'not a number'    => array( array( '1', 'abc', '0', 'value' ), 'perfinc_bad_amount' ),
+			'too many places' => array( array( '1', '0', '1.23456', 'value' ), 'perfinc_bad_amount' ),
+			'3 places of 2'   => array( array( '1.234', '0', '0', 'value' ), 'perfinc_bad_amount' ),
+			'empty'           => array( array( '', '0', '0', 'value' ), 'perfinc_bad_amount' ),
+			'volume'          => array( array( '1', '0', '0', 'volume' ), 'perfinc_bad_allocation' ),
+		);
+	}
+
+	public function test_set_costs_refuses_a_cancelled_shipment(): void {
+		$id = $this->make();
+		Shipments::cancel( $id );
+		$result = Shipments::set_costs( $id, '5', '0', '0', 'quantity' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfinc_cancelled', $result->get_error_code() );
+		$this->assertSame( '0.0000', Shipments::get( $id )['freight'] );
+	}
+
+	public function test_set_costs_allowed_on_a_received_shipment(): void {
+		$id = $this->make();
+		Lines::add_received( Shipments::get( $id )['lines'][0]['id'], 0, 5 );
+		Shipments::mark_received_if_full( $id );
+		$this->assertTrue( Shipments::set_costs( $id, '5', '1', '0', 'quantity' ) );
+		$this->assertSame( '5.0000', Shipments::get( $id )['freight'] );
+	}
 }

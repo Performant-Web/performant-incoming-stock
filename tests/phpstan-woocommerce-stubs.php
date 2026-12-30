@@ -27,5 +27,7 @@ class WC_Product_Variation extends WC_Product {}
 
 class WC_Product_Simple extends WC_Product {}
 
+function wc_get_price_decimals(): int {}
+
 /** @param mixed $product */
 function wc_get_product( $product = false ): WC_Product|false {}

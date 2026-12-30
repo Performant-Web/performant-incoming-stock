@@ -22,8 +22,8 @@ class NoPersonalDataTest extends WP_UnitTestCase {
 	/**
 	 * The columns SPEC §9 lists, and nothing else.
 	 */
-	private const SHIPMENT_COLUMNS = array( 'id', 'supplier', 'expected', 'status', 'created' );
-	private const LINE_COLUMNS     = array( 'id', 'shipment_id', 'product_id', 'qty', 'received' );
+	private const SHIPMENT_COLUMNS = array( 'id', 'supplier', 'expected', 'status', 'created', 'freight', 'duty', 'fees', 'allocation' );
+	private const LINE_COLUMNS     = array( 'id', 'shipment_id', 'product_id', 'qty', 'received', 'unit_cost', 'cost_applied' );
 
 	/**
 	 * The customer and the supplier marker for the exporter test.
