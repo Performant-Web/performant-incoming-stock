@@ -30,6 +30,7 @@ final class Screen {
 		add_action( 'admin_post_perfinc_keep_data', array( self::class, 'save_keep_data' ) );
 		ShipmentForm::register();
 		ReceiveForm::register();
+		CostForm::register();
 	}
 
 	/**
@@ -103,6 +104,8 @@ final class Screen {
 			ShipmentFormView::form( ShipmentForm::state_for( $id ) );
 		} elseif ( $shipment && 'receive' === $action && 'open' === $shipment['status'] ) {
 			ReceiveForm::render( $shipment );
+		} elseif ( $shipment && 'cost' === $action && 'cancelled' !== $shipment['status'] ) {
+			CostForm::render( $shipment );
 		} elseif ( $shipment && 'delete' === $action ) {
 			ShipmentFormView::confirm_delete( $id );
 		} elseif ( $shipment && in_array( $action, array( 'view', 'edit' ), true ) ) {
@@ -127,6 +130,7 @@ final class Screen {
 			'not_open'     => __( 'Only an open shipment can be changed or cancelled.', 'performant-incoming-stock' ),
 			'missing'      => __( 'That shipment no longer exists.', 'performant-incoming-stock' ),
 			'failed'       => __( 'The change could not be made. Try again.', 'performant-incoming-stock' ),
+			'no_cost'      => __( 'This shipment cannot take a cost.', 'performant-incoming-stock' ),
 			'keep_saved'   => __( 'Saved.', 'performant-incoming-stock' ),
 		);
 		foreach ( ReceiveForm::notices() as $note ) {
