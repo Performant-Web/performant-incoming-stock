@@ -19,6 +19,20 @@ use WP_UnitTestCase;
  */
 class ReorderReportTest extends WP_UnitTestCase {
 
+	/**
+	 * The real lookup table name while a test points it elsewhere.
+	 *
+	 * @var string|null
+	 */
+	private ?string $real_lookup = null;
+
+	/**
+	 * The queries counted last.
+	 *
+	 * @var array<int, string>
+	 */
+	private array $last_ours = array();
+
 	public function set_up(): void {
 		parent::set_up();
 		if ( ! class_exists( 'WC_Product_Simple' ) ) {
@@ -31,6 +45,10 @@ class ReorderReportTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		$_GET = array();
+		global $wpdb;
+		if ( null !== $this->real_lookup ) {
+			$wpdb->wc_product_meta_lookup = $this->real_lookup;
+		}
 		parent::tear_down();
 	}
 
@@ -147,17 +165,93 @@ class ReorderReportTest extends WP_UnitTestCase {
 		$this->assertSame( 2500, $first['total'] );
 		$this->assertSame( array_slice( $ids, 0, 20 ), $this->ids( $first ) );
 
-		$before = count( (array) $wpdb->queries );
-		$last   = ReorderReport::page( 125 );
-		$ours   = 0;
+		$wpdb->flush();
+		wp_cache_flush();
+		$_GET['paged'] = '125';
+		$before        = count( (array) $wpdb->queries );
+		$html          = $this->render_table();
+		$this->assertLessThanOrEqual( 6, $this->ours_since( $before ), implode( "\n", $this->last_ours ) );
+		$this->assertSame( array_slice( $ids, 2480, 20 ), $this->ids( ReorderReport::page( 125 ) ) );
+		$this->assertStringContainsString( 'Bulk', $html );
+	}
+
+	public function test_whole_screen_query_count_does_not_grow_with_rows(): void {
+		global $wpdb;
+		$count_for = function ( int $rows ) use ( $wpdb ): int {
+			$old_ids = get_posts(
+				array(
+					'post_type'   => 'product',
+					'numberposts' => -1,
+					'post_status' => 'any',
+					'fields'      => 'ids',
+				)
+			);
+			foreach ( $old_ids as $old ) {
+				wp_delete_post( $old, true );
+			}
+			for ( $i = 0; $i < $rows; $i++ ) {
+				$this->simple( $i, 5 );
+			}
+			wp_cache_flush();
+			$before = count( (array) $wpdb->queries );
+			$this->render_table();
+			return $this->ours_since( $before );
+		};
+		$small     = $count_for( 2 );
+		$large     = $count_for( 20 );
+		$this->assertSame( $small, $large );
+	}
+
+	public function test_missing_lookup_table_says_so_and_shows_no_table(): void {
+		global $wpdb;
+		$this->real_lookup            = $wpdb->wc_product_meta_lookup;
+		$wpdb->wc_product_meta_lookup = $wpdb->prefix . 'perfinc_no_such_lookup';
+		$page                         = ReorderReport::page( 1 );
+		$this->assertTrue( $page['missing_lookup'] );
+		$this->assertSame( array(), $page['rows'] );
+		$html = $this->render_table();
+		$this->assertStringContainsString( "WooCommerce's product lookup table is missing. Regenerate it under WooCommerce → Status → Tools.", html_entity_decode( $html ) );
+		$this->assertStringNotContainsString( '<table', $html );
+	}
+
+	public function test_product_without_target_links_to_set_a_target(): void {
+		$user = self::factory()->user->create_and_get( array( 'role' => 'administrator' ) );
+		foreach ( array( 'edit_products', 'edit_others_products', 'edit_published_products', 'edit_private_products' ) as $cap ) {
+			$user->add_cap( $cap );
+		}
+		wp_set_current_user( $user->ID );
+		$id   = $this->simple( 1, 5 );
+		$html = $this->render_table();
+		$url  = get_edit_post_link( $id, 'raw' );
+		$this->assertMatchesRegularExpression( '#<a href="' . preg_quote( esc_url( $url ), '#' ) . '">Set a target</a>#', $html );
+	}
+
+	/**
+	 * Prepare and print the table.
+	 */
+	private function render_table(): string {
+		$table = new ReorderTable();
+		ob_start();
+		$table->prepare_items();
+		$table->display();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Queries since an index with a frame of ours in the caller.
+	 *
+	 * @param int $before Index to count from.
+	 */
+	private function ours_since( int $before ): int {
+		global $wpdb;
+		$ours = array();
 		foreach ( array_slice( (array) $wpdb->queries, $before ) as $query ) {
-			if ( false !== strpos( $query[0], 'perfinc_' ) ) {
-				++$ours;
+			if ( false === strpos( $query[0], $wpdb->options ) && false !== strpos( $query[2], 'Performant\\IncomingStock\\' ) ) {
+				$ours[] = substr( $query[0], 0, 90 ) . ' <= ' . substr( $query[2], -160 );
 			}
 		}
-		$this->assertSame( array_slice( $ids, 2480, 20 ), $this->ids( $last ) );
-		$this->assertCount( 20, $last['rows'] );
-		$this->assertLessThanOrEqual( 6, $ours );
+		$this->last_ours = $ours;
+		return count( $ours );
 	}
 
 	public function test_editor_gets_403_and_empty_state_text_shows(): void {

@@ -234,7 +234,7 @@ Table `{prefix}perfinc_lines`: `id` BIGINT UNSIGNED auto-increment primary key; 
 | An out-of-stock or backorder product page | 1 query of ours or fewer (one indexed read of open lines for the product); 200 bytes of markup; no script, no stylesheet of ours | a test on the page, per-caller query count |
 | A receive (the request where the product does its job) | 8 queries of ours or fewer per line, no HTTP request, no email | a test on the POST |
 | A shipment change | 1 purge call per product; 20 products or fewer per request in time order | a test on the POST |
-| Reorder report | 6 queries of ours or fewer with 10,000 managed products | PHPUnit `ReorderReportTest` |
+| Reorder report | 6 queries of ours or fewer with 10,000 managed products | PHPUnit `ReorderReportTest`: every query made while the table is prepared and printed, including the product loads it triggers |
 | Our admin screen | 6 queries of ours or fewer with 2,000 shipments; under 300 ms (nightly) | large fixture |
 | `RolloverJob` | 200 products per batch or 20 seconds, whichever first; idle (nothing ended), 1 query and no write | job runner test |
 | Autoloaded options | `perfinc_db_version` under 100 bytes | autoload test (STANDARDS §4.3) |

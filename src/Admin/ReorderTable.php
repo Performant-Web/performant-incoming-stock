@@ -58,13 +58,36 @@ final class ReorderTable extends \WP_List_Table {
 
 		$this->missing         = $result['missing_lookup'];
 		$this->_column_headers = array( $this->get_columns(), array(), array() );
-		$this->items           = $result['rows'];
+		$this->items           = self::with_products( $result['rows'] );
 		$this->set_pagination_args(
 			array(
 				'total_items' => $result['total'],
 				'per_page'    => ReorderReport::PER_PAGE,
 			)
 		);
+	}
+
+	/**
+	 * Prime the page's products and their parents in one go, then load each product once onto its row.
+	 *
+	 * @param array<int, array<string, mixed>> $rows Report rows.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function with_products( array $rows ): array {
+		$ids = array();
+		foreach ( $rows as $row ) {
+			$ids[] = (int) $row['id'];
+			if ( $row['parent_id'] ) {
+				$ids[] = (int) $row['parent_id'];
+			}
+		}
+		if ( $ids ) {
+			_prime_post_caches( array_unique( $ids ), true, true );
+		}
+		foreach ( $rows as $i => $row ) {
+			$rows[ $i ]['product'] = wc_get_product( (int) $row['id'] );
+		}
+		return $rows;
 	}
 
 	/**
@@ -83,6 +106,19 @@ final class ReorderTable extends \WP_List_Table {
 			'incoming'  => __( 'Incoming', 'performant-incoming-stock' ),
 			'suggested' => __( 'Suggested', 'performant-incoming-stock' ),
 		);
+	}
+
+	/**
+	 * Print the table, or only the notice when WooCommerce's lookup table is missing.
+	 */
+	public function display(): void {
+		if ( $this->missing ) {
+			echo '<p>';
+			$this->no_items();
+			echo '</p>';
+			return;
+		}
+		parent::display();
 	}
 
 	/**
@@ -112,7 +148,7 @@ final class ReorderTable extends \WP_List_Table {
 	 * @param array<string, mixed> $item Row.
 	 */
 	protected function column_product( $item ): string {
-		$product = wc_get_product( (int) $item['id'] );
+		$product = $item['product'] ?? null;
 		$name    = $product ? $product->get_name() : '#' . (int) $item['id'];
 		return sprintf( '<strong><a href="%s">%s</a></strong>', esc_url( self::edit_url( $item ) ), esc_html( $name ) );
 	}
@@ -123,7 +159,7 @@ final class ReorderTable extends \WP_List_Table {
 	 * @param array<string, mixed> $item Row.
 	 */
 	protected function column_sku( $item ): string {
-		$product = wc_get_product( (int) $item['id'] );
+		$product = $item['product'] ?? null;
 		$sku     = $product ? $product->get_sku() : '';
 		return '' === $sku ? '—' : esc_html( $sku );
 	}
