@@ -138,4 +138,29 @@ class CostApplierTest extends WP_UnitTestCase {
 		$this->assertNull( Lines::for_shipment( $s['id'] )[0]['cost_applied'] );
 		$this->assertSame( '', $this->cost( $a->get_id() ) );
 	}
+
+	public function test_feature_off_plan_has_unknown_current_cost_and_no_weighted_figure(): void {
+		$a = $this->product( 15, '10.00' );
+		$s = $this->shipment( array( array( $a->get_id(), 10, '13.00', 10 ) ), '0.00' );
+		$this->cogs( false );
+
+		$rows = CostApplier::plan( $s );
+
+		$this->assertNull( $rows[0]['current'] );
+		$this->assertNull( $rows[0]['new_weighted'] );
+		$this->assertEquals( 13.0, (float) $rows[0]['new_use'] );
+		CostApplier::apply( $s, array() );
+		$this->assertEquals( 10.0, (float) $this->cost( $a->get_id() ) );
+	}
+
+	public function test_partly_received_line_is_applied_once_and_not_offered_again(): void {
+		$a = $this->product( 10 );
+		$s = $this->shipment( array( array( $a->get_id(), 10, '2.00', 4 ) ), '0.00' );
+
+		$this->assertSame( 1, CostApplier::apply( Shipments::get( $s['id'] ), array() )['applied'] );
+		Lines::add_received( $s['lines'][0]['id'], 0, 6 );
+		$again = Shipments::get( $s['id'] );
+		$this->assertSame( 'applied', CostApplier::plan( $again )[0]['state'] );
+		$this->assertSame( 0, CostApplier::apply( $again, array() )['applied'] );
+	}
 }

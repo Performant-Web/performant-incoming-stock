@@ -1,12 +1,23 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { wpCli } from './utils/debug-log';
 
 const expected = '2099-06-15'; // A fixed future date: no real clock in the spec (QUALITY §8.1 item 4).
 
 let productId = 0;
+let featureWasOn: boolean | null = null;
+
+const featuresPage = 'page=wc-settings&tab=advanced&section=features';
 
 test.afterAll( async ( { requestUtils } ) => {
 	if ( productId ) {
 		await requestUtils.rest( { method: 'DELETE', path: `/wc/v3/products/${ productId }?force=true` } );
+	}
+	// A received shipment can't be deleted in the UI (SPEC §8 F4), so the spec removes its own rows, and any left by a failed run.
+	const php = 'global $wpdb; $t = \\Performant\\IncomingStock\\Lifecycle::shipments_table(); foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE supplier LIKE %s", $t, "Cost spec %" ) ) as $id ) { \\Performant\\IncomingStock\\Lines::delete_for_shipment( (int) $id ); $wpdb->delete( $t, array( "id" => (int) $id ) ); }';
+	wpCli( `eval '${ php }'` );
+	expect( wpCli( 'eval \'global $wpdb; echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE supplier LIKE %s", \\Performant\\IncomingStock\\Lifecycle::shipments_table(), "Cost spec %" ) );\'' ).trim() ).toBe( '0' );
+	if ( featureWasOn === false ) {
+		wpCli( 'option update woocommerce_feature_cost_of_goods_sold_enabled no' );
 	}
 } );
 
@@ -22,8 +33,9 @@ test( 'applies the landed cost: sees old and new cost, confirms, and the product
 	productId = product.id;
 
 	// Turn on Cost of Goods Sold in WooCommerce → Settings → Advanced → Features.
-	await admin.visitAdminPage( 'admin.php', 'page=wc-settings&tab=advanced&section=features' );
+	await admin.visitAdminPage( 'admin.php', featuresPage );
 	const feature = page.locator( '#woocommerce_feature_cost_of_goods_sold_enabled' );
+	featureWasOn = featureWasOn ?? ( await feature.isChecked() );
 	if ( ! ( await feature.isChecked() ) ) {
 		await feature.check();
 		await page.getByRole( 'button', { name: 'Save changes' } ).click();
@@ -58,7 +70,7 @@ test( 'applies the landed cost: sees old and new cost, confirms, and the product
 	await admin.visitAdminPage( 'admin.php', `page=perfinc&action=view&id=${ shipmentNo }` );
 	await page.getByRole( 'link', { name: 'Apply landed cost' } ).click();
 	await expect( page.getByText( 'Use this cost' ) ).toBeVisible();
-	await expect( page.getByText( 'None' ) ).toBeVisible();
+	await expect( page.getByRole( 'row' ).filter( { hasText: 'Cost spec product' } ).getByRole( 'cell', { name: 'None', exact: true } ) ).toBeVisible();
 	await page.getByRole( 'button', { name: 'Confirm' } ).click();
 	await expect( page.getByText( 'Cost applied to 1 product.' ) ).toBeVisible();
 

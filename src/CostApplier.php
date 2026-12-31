@@ -31,7 +31,7 @@ final class CostApplier {
 	 * The preview: one row per line, in line id order.
 	 *
 	 * Row keys: line_id, product (WC_Product|null), state (ready, not-received, applied, missing), qty, received,
-	 * unit, share, landed, current, new, mode, can_weighted, new_use, new_weighted.
+	 * unit, share, landed, current (null = unknown, '' = none), new, mode, can_weighted, new_use, new_weighted.
 	 *
 	 * @param array<string, mixed> $shipment A row from Shipments::get().
 	 * @param array<int, string>   $modes    Chosen mode per line id; missing means "use".
@@ -177,10 +177,11 @@ final class CostApplier {
 		} elseif ( $received < 1 ) {
 			$state = 'not-received';
 		}
-		$current = $product && self::enabled() ? (string) $product->get_cogs_value() : '';
+		// Null means unknown: WooCommerce's getter can't be read while the feature is off (SPEC §15 Q4); '' means no cost.
+		$current = $product && self::enabled() ? (string) $product->get_cogs_value() : null;
 		$can_avg = $product && $product->managing_stock() && $product->get_stock_managed_by_id() === $product->get_id();
 		$use     = $share['landed_unit'];
-		$avg     = $can_avg && $received > 0 ? LandedCostRules::weighted( $current, (int) $product->get_stock_quantity(), $received, $use, $decimals ) : null;
+		$avg     = $can_avg && null !== $current && $received > 0 ? LandedCostRules::weighted( $current, (int) $product->get_stock_quantity(), $received, $use, $decimals ) : null;
 		$avg     = $avg instanceof WP_Error ? null : $avg;
 		return array(
 			'line_id'      => (int) $line['id'],
@@ -192,7 +193,7 @@ final class CostApplier {
 			'unit'         => (string) $line['unit_cost'],
 			'share'        => $share['share'],
 			'landed'       => $use,
-			'current'      => '' === $current || 0.0 === (float) $current ? '' : $current,
+			'current'      => null === $current ? null : ( '' === $current || 0.0 === (float) $current ? '' : $current ),
 			'can_weighted' => $can_avg,
 			'new_use'      => $use,
 			'new_weighted' => $avg,

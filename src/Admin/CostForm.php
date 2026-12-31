@@ -100,10 +100,23 @@ final class CostForm {
 		foreach ( array( 'unit', 'share', 'landed' ) as $key ) {
 			echo '<td>' . wp_kses_post( wc_price( (float) $row[ $key ] ) ) . '</td>';
 		}
-		echo '<td>' . ( '' === $row['current'] ? $none : wp_kses_post( wc_price( (float) $row['current'] ) ) ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Escaped above.
+		echo '<td>' . self::current_cell( $row['current'], $none ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Escaped in current_cell().
 		echo '<td>' . wp_kses_post( wc_price( (float) $row['new_use'] ) ) . '</td><td>';
 		self::choices( $row );
 		echo '</td></tr>';
+	}
+
+	/**
+	 * The current cost cell: a price, "None" (feature on, no cost) or a dash (unknown while the feature is off).
+	 *
+	 * @param string|null $current Row's current cost.
+	 * @param string      $none    Escaped "None".
+	 */
+	private static function current_cell( ?string $current, string $none ): string {
+		if ( null === $current ) {
+			return '<span aria-hidden="true">—</span><span class="screen-reader-text">' . esc_html__( 'Not available while Cost of Goods Sold is off', 'performant-incoming-stock' ) . '</span>';
+		}
+		return '' === $current ? $none : wp_kses_post( wc_price( (float) $current ) );
 	}
 
 	/**
