@@ -29,19 +29,18 @@ final class ReorderReport {
 	 */
 	public static function page( int $paged, int $per_page = self::PER_PAGE ): array {
 		global $wpdb;
-		$empty = array(
+		$empty     = array(
 			'rows'           => array(),
 			'total'          => 0,
 			'missing_lookup' => false,
 		);
-		if ( ! self::lookup_exists() ) {
-			$empty['missing_lookup'] = true;
-			return $empty;
-		}
 		$store_low = (int) get_option( 'woocommerce_notify_low_stock_amount', 2 );
 		$from      = self::from_where( $store_low );
-		$total     = (int) Lines::quietly( fn() => $wpdb->get_var( "SELECT COUNT(*) {$from}" ) ); // phpcs:ignore WordPress.DB, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Built by from_where() with prepare().
+		$count     = Lines::quietly( fn() => $wpdb->get_var( "SELECT COUNT(*) {$from}" ) ); // phpcs:ignore WordPress.DB, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Built by from_where() with prepare().
+		$total     = (int) $count;
 		if ( 0 === $total ) {
+			// A COUNT always returns a row, so null means the query failed: check the lookup table only then.
+			$empty['missing_lookup'] = null === $count && ! self::lookup_exists();
 			return $empty;
 		}
 		$offset = ( max( 1, $paged ) - 1 ) * $per_page;
