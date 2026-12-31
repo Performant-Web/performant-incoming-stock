@@ -127,6 +127,23 @@ class CostFormTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Confirm', $html );
 	}
 
+	public function test_preview_feature_off_shows_a_dash_not_none_for_a_product_with_a_cost(): void {
+		[ $s, $pid ] = $this->shipment();
+		wc_get_product( $pid )->set_cogs_value( 7.0 );
+		$product = wc_get_product( $pid );
+		$product->set_cogs_value( 7.0 );
+		$product->save();
+		update_option( 'woocommerce_feature_cost_of_goods_sold_enabled', 'no' );
+		wp_cache_flush();
+		ob_start();
+		CostForm::render( $s );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '—', $html );
+		$this->assertStringContainsString( 'Not available while Cost of Goods Sold is off', $html );
+		$this->assertStringNotContainsString( 'None', $html );
+		$this->assertStringNotContainsString( 'Confirm', $html );
+	}
+
 	public function test_editor_gets_403_and_bad_nonce_writes_nothing(): void {
 		[ $s, $pid ] = $this->shipment();
 		$this->assertStringStartsWith( 'die', $this->post( $s['id'], array(), 'bad' ) );
