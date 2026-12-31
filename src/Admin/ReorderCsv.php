@@ -60,12 +60,20 @@ final class ReorderCsv {
 		foreach ( self::headers() as $name => $value ) {
 			header( $name . ': ' . $value );
 		}
+		self::send();
+		exit;
+	}
+
+	/**
+	 * Write the file to the response. Callers check the user and the nonce, and send the HTTP headers, first; this does
+	 * not exit, so tests can call it.
+	 */
+	public static function send(): void {
 		$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams the response.
 		if ( false !== $out ) {
 			self::write( $out );
 			fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes the response stream.
 		}
-		exit;
 	}
 
 	/**
