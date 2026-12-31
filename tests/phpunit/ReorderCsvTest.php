@@ -213,4 +213,64 @@ class ReorderCsvTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->http );
 		$this->assertSame( 0, $this->mails );
 	}
+
+	public function test_send_writes_the_bom_and_header_for_a_shop_manager(): void {
+		$this->product( 'Alpha', 2, 5, 'A-1' );
+		ob_start();
+		ReorderCsv::send();
+		$text = (string) ob_get_clean();
+		$this->assertStringStartsWith( "\xEF\xBB\xBF", $text );
+		$rows = $this->rows( $text );
+		$this->assertSame( array( 'Product', 'SKU', 'Stock', 'Threshold', 'Lead time (days)', 'Target', 'Incoming', 'Suggested' ), $rows[0] );
+		$this->assertSame( 'Alpha', $rows[1][0] );
+	}
+
+	public function test_1200_listed_products_give_1201_lines_in_three_batch_reads(): void {
+		global $wpdb;
+		// Counting reads needs SAVEQUERIES; without it $wpdb->queries stays empty and the test would pass vacuously.
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
+		}
+		update_option( 'woocommerce_notify_low_stock_amount', 5 );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Fixture built with raw SQL for speed, as ReorderReportTest does.
+		$lookup = array();
+		$metas  = array();
+		$listed = array();
+		for ( $i = 0; $i < 1200; $i++ ) {
+			$wpdb->insert(
+				$wpdb->posts,
+				array(
+					'post_type'         => 'product',
+					'post_status'       => 'publish',
+					'post_title'        => 'Bulk ' . $i,
+					'post_date'         => '2030-01-01 00:00:00',
+					'post_date_gmt'     => '2030-01-01 00:00:00',
+					'post_modified'     => '2030-01-01 00:00:00',
+					'post_modified_gmt' => '2030-01-01 00:00:00',
+				)
+			); // phpcs:ignore WordPress.DB
+			$id       = (int) $wpdb->insert_id;
+			$stock    = $i % 5;
+			$lookup[] = $wpdb->prepare( '(%d, %d)', $id, $stock );
+			$metas[]  = $wpdb->prepare( "(%d, '_manage_stock', 'yes')", $id );
+			$listed[] = array( $stock, $i, 'Bulk ' . $i ); // Ids rise with $i, so $i breaks ties the way the ID does.
+		}
+		$wpdb->query( "INSERT INTO {$wpdb->wc_product_meta_lookup} (product_id, stock_quantity) VALUES " . implode( ',', $lookup ) ); // phpcs:ignore WordPress.DB
+		$wpdb->query( "INSERT INTO {$wpdb->postmeta} (post_id, meta_key, meta_value) VALUES " . implode( ',', $metas ) ); // phpcs:ignore WordPress.DB
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+		usort( $listed, fn( $x, $y ) => array( $x[0], $x[1] ) <=> array( $y[0], $y[1] ) );
+
+		$before = count( (array) $wpdb->queries );
+		$rows   = $this->rows( $this->csv() );
+		$reads  = 0;
+		foreach ( array_slice( (array) $wpdb->queries, $before ) as $query ) {
+			if ( false !== strpos( $query[0], 'LIMIT ' . ReorderCsv::BATCH ) ) {
+				++$reads;
+			}
+		}
+
+		$this->assertCount( 1201, $rows );
+		$this->assertSame( array_column( $listed, 2 ), array_column( array_slice( $rows, 1 ), 0 ) );
+		$this->assertSame( 3, $reads, 'Expected 500 + 500 + 200 rows in three reads.' );
+	}
 }
