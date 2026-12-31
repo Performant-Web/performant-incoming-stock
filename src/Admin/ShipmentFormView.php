@@ -133,8 +133,11 @@ final class ShipmentFormView {
 		foreach ( $charges as $label => $amount ) {
 			printf( '<li>%s: %s</li>', esc_html( $label ), wp_kses_post( wc_price( (float) $amount ) ) );
 		}
-		/* translators: %s: Value, Quantity or Weight. */
-		printf( '<li>%s</li>', esc_html( sprintf( __( 'Split by: %s', 'performant-incoming-stock' ), ucfirst( (string) $shipment['allocation'] ) ) ) );
+		$labels = self::allocation_labels();
+		if ( isset( $labels[ $shipment['allocation'] ] ) ) {
+			/* translators: %s: Value, Quantity or Weight. */
+			printf( '<li>%s</li>', esc_html( sprintf( __( 'Split by: %s', 'performant-incoming-stock' ), $labels[ $shipment['allocation'] ] ) ) );
+		}
 		foreach ( $shipment['lines'] as $line ) {
 			if ( null !== $line['unit_cost'] ) {
 				$product = wc_get_product( (int) $line['product_id'] );
@@ -143,6 +146,21 @@ final class ShipmentFormView {
 			}
 		}
 		echo '</ul>';
+	}
+
+	/**
+	 * The split methods the form offers and the read-only Costs list names, by stored value.
+	 *
+	 * One map for both, so a translated label is the same on each screen.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function allocation_labels(): array {
+		return array(
+			'value'    => __( 'Value', 'performant-incoming-stock' ),
+			'quantity' => __( 'Quantity', 'performant-incoming-stock' ),
+			'weight'   => __( 'Weight', 'performant-incoming-stock' ),
+		);
 	}
 
 	/**
@@ -266,13 +284,8 @@ final class ShipmentFormView {
 			$input = sprintf( '<input type="text" inputmode="decimal" id="perfinc-%1$s" name="%1$s" class="small-text" value="%2$s">', esc_attr( $key ), esc_attr( (string) ( $state[ $key ] ?? '' ) ) );
 			self::field_row( 'perfinc-' . $key, $label, $input, (string) ( $state['errors'][ $key ] ?? '' ), $help[ $key ] );
 		}
-		$options = array(
-			'value'    => __( 'Value', 'performant-incoming-stock' ),
-			'quantity' => __( 'Quantity', 'performant-incoming-stock' ),
-			'weight'   => __( 'Weight', 'performant-incoming-stock' ),
-		);
-		$select  = '<select id="perfinc-allocation" name="allocation">';
-		foreach ( $options as $value => $label ) {
+		$select = '<select id="perfinc-allocation" name="allocation">';
+		foreach ( self::allocation_labels() as $value => $label ) {
 			$select .= sprintf( '<option value="%s"%s>%s</option>', esc_attr( $value ), selected( (string) ( $state['allocation'] ?? 'value' ), $value, false ), esc_html( $label ) );
 		}
 		self::field_row( 'perfinc-allocation', __( 'Split charges by', 'performant-incoming-stock' ), $select . '</select>', '', '' );
