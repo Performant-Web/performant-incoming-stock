@@ -8,6 +8,7 @@
 namespace Performant\IncomingStock\Tests;
 
 use Performant\IncomingStock\Admin\ShipmentForm;
+use Performant\IncomingStock\Admin\ShipmentFormView;
 use Performant\IncomingStock\Lifecycle;
 use Performant\IncomingStock\Lines;
 use Performant\IncomingStock\Shipments;
@@ -399,6 +400,22 @@ class ShipmentFormTest extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( 'notice=not_open', $r );
 		$this->assertSame( 0.0, (float) Shipments::get( $cancelled )['freight'] );
+	}
+
+	public function test_read_only_costs_show_the_translated_split_method(): void {
+		$product = $this->product();
+		$id      = Shipments::create( 'S', '2030-01-01', array( array( $product, 2 ) ) );
+		Lines::add_received( Lines::for_shipment( $id )[0]['id'], 0, 2 );
+		Shipments::mark_received_if_full( $id );
+		Shipments::set_costs( $id, '9', '0', '0', 'weight' );
+		$translate = static fn( $text ) => 'Weight' === $text ? 'Poids' : $text;
+		add_filter( 'gettext', $translate );
+		ob_start();
+		ShipmentFormView::read_only( Shipments::get( $id ) );
+		$html = ob_get_clean();
+		remove_filter( 'gettext', $translate );
+		$this->assertStringContainsString( 'Poids', $html );
+		$this->assertStringNotContainsString( 'Weight', $html );
 	}
 
 	public function test_editor_cannot_save_costs(): void {
