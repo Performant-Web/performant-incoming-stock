@@ -225,12 +225,18 @@ class ReorderCsvTest extends WP_UnitTestCase {
 		$this->assertSame( 'Alpha', $rows[1][0] );
 	}
 
+	public function test_a_backslash_before_a_quote_is_doubled_quote_only(): void {
+		// RFC 4180: the cell is quoted and each quote doubled; the backslash is kept as it is. WordPress escapes the title
+		// on save, so the expected cell is built from the name as stored, not from the fixture.
+		$id   = $this->product( 'A\\\\"B', 0, 5 );
+		$name = wc_get_product( $id )->get_name();
+		$this->assertStringContainsString( '\\"', $name, 'The stored name keeps a backslash before a quote.' );
+		$this->assertStringContainsString( '"' . str_replace( '"', '""', $name ) . '"', $this->csv() );
+	}
+
 	public function test_1200_listed_products_give_1201_lines_in_three_batch_reads(): void {
 		global $wpdb;
-		// Counting reads needs SAVEQUERIES; without it $wpdb->queries stays empty and the test would pass vacuously.
-		if ( ! defined( 'SAVEQUERIES' ) ) {
-			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
-		}
+		// SAVEQUERIES is set once in tests/phpunit/bootstrap.php, so $wpdb->queries records every read.
 		update_option( 'woocommerce_notify_low_stock_amount', 5 );
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Fixture built with raw SQL for speed, as ReorderReportTest does.
 		$lookup = array();

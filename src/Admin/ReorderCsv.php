@@ -96,11 +96,11 @@ final class ReorderCsv {
 	 */
 	public static function write( $stream, int $batch = self::BATCH ): void {
 		fwrite( $stream, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- Writing to the response stream.
-		fputcsv( $stream, self::HEADER ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fputcsv -- Writing to the response stream.
+		fputcsv( $stream, self::HEADER, ',', '"', '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fputcsv -- Writing to the response stream.
 		for ( $paged = 1; ; $paged++ ) {
 			$page = ReorderReport::page( $paged, $batch );
 			foreach ( $page['rows'] as $row ) {
-				fputcsv( $stream, self::line( $row ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fputcsv -- Writing to the response stream.
+				fputcsv( $stream, self::line( $row ), ',', '"', '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fputcsv -- Writing to the response stream.
 			}
 			if ( count( $page['rows'] ) < $batch ) {
 				break;

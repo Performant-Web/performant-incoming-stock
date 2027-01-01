@@ -41,10 +41,6 @@ class LargeShipmentTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		Lifecycle::install();
-		// $wpdb->queries stays empty unless SAVEQUERIES is set; without it the query budget counts nothing.
-		if ( ! defined( 'SAVEQUERIES' ) ) {
-			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
-		}
 		$lines = array();
 		for ( $i = 1; $i <= self::LINES; $i++ ) {
 			$product = new \WC_Product_Simple();

@@ -18,6 +18,9 @@ if ( ! file_exists( $perfinc_tests_dir . '/includes/functions.php' ) ) {
 // The WordPress test suite reads this exact name.
 define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', dirname( __DIR__, 2 ) . '/vendor/yoast/phpunit-polyfills' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
 
+// The query-budget tests count $wpdb->queries, which WordPress records only when this is set; set once for every test.
+define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
+
 require_once $perfinc_tests_dir . '/includes/functions.php';
 
 // WooCommerce, when the site has it (bin/dev up with WOOCOMMERCE=on); its tests skip without it.
