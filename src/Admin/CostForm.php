@@ -114,25 +114,43 @@ final class CostForm {
 	 */
 	private static function current_cell( ?string $current, string $none ): string {
 		if ( null === $current ) {
-			return '<span aria-hidden="true">—</span><span class="screen-reader-text">' . esc_html__( 'Not available while Cost of Goods Sold is off', 'performant-incoming-stock' ) . '</span>';
+			return self::dash();
 		}
 		return '' === $current ? $none : wp_kses_post( wc_price( (float) $current ) );
 	}
 
 	/**
-	 * The radio choice for one line.
+	 * The dash shown where a price is unknown while the feature is off, with screen-reader text. Never "None".
+	 */
+	private static function dash(): string {
+		return '<span aria-hidden="true">—</span><span class="screen-reader-text">' . esc_html__( 'Not available while Cost of Goods Sold is off', 'performant-incoming-stock' ) . '</span>';
+	}
+
+	/**
+	 * The radio choice for one line. While the feature is off the weighted average is unknown: it is listed
+	 * with the dash and cannot be picked, so the owner sees why it is missing.
 	 *
 	 * @param array<string, mixed> $row A ready row.
 	 */
 	private static function choices( array $row ): void {
 		$name = 'perfinc_cost_mode[' . (int) $row['line_id'] . ']';
 		printf( '<label><input type="radio" name="%s" value="use" checked> %s</label>', esc_attr( $name ), esc_html__( 'Use this cost', 'performant-incoming-stock' ) );
-		if ( $row['can_weighted'] && null !== $row['new_weighted'] ) {
+		if ( ! $row['can_weighted'] ) {
+			return;
+		}
+		if ( null !== $row['new_weighted'] ) {
 			printf(
 				'<br><label><input type="radio" name="%s" value="weighted"> %s (%s)</label>',
 				esc_attr( $name ),
 				esc_html__( 'Weighted average with units in stock', 'performant-incoming-stock' ),
 				wp_kses_post( wc_price( (float) $row['new_weighted'] ) )
+			);
+		} elseif ( null === $row['current'] ) {
+			printf(
+				'<br><label><input type="radio" name="%s" value="weighted" disabled> %s (%s)</label>',
+				esc_attr( $name ),
+				esc_html__( 'Weighted average with units in stock', 'performant-incoming-stock' ),
+				self::dash() // phpcs:ignore WordPress.Security.EscapeOutput -- Escaped in dash().
 			);
 		}
 	}

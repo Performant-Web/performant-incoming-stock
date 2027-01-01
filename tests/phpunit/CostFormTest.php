@@ -116,6 +116,43 @@ class CostFormTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Confirm', $html );
 	}
 
+	public function test_feature_off_weighted_choice_shows_a_disabled_dash_not_none(): void {
+		[ $s ] = $this->shipment();
+		update_option( 'woocommerce_feature_cost_of_goods_sold_enabled', 'no' );
+		wp_cache_flush();
+		ob_start();
+		CostForm::render( $s );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( 'Weighted average with units in stock', $html );
+		$this->assertMatchesRegularExpression( '/<input type="radio" name="[^"]+" value="weighted" disabled>/', $html );
+		$this->assertStringContainsString( 'Not available while Cost of Goods Sold is off', $html );
+		$this->assertStringNotContainsString( 'None', $html );
+	}
+
+	public function test_feature_off_parent_managed_variation_offers_no_weighted_choice(): void {
+		$parent = new \WC_Product_Variable();
+		$parent->set_name( 'V' );
+		$parent->set_manage_stock( true );
+		$parent->set_stock_quantity( 10 );
+		$parent_id = $parent->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $parent_id );
+		$variation->set_manage_stock( 'parent' );
+		$variation_id = $variation->save();
+		$id           = Shipments::create( 'Acme', gmdate( 'Y-m-d', strtotime( '+30 days' ) ), array( array( $variation_id, 10 ) ) );
+		Shipments::set_costs( $id, '30.00', '0.00', '0.00', 'value' );
+		$line = Lines::for_shipment( $id )[0]['id'];
+		Lines::set_unit_cost( $line, '2.00' );
+		Lines::add_received( $line, 0, 10 );
+		update_option( 'woocommerce_feature_cost_of_goods_sold_enabled', 'no' );
+		wp_cache_flush();
+		ob_start();
+		CostForm::render( Shipments::get( $id ) );
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( 'Weighted average with units in stock', $html );
+		$this->assertStringContainsString( 'Use this cost', $html );
+	}
+
 	public function test_preview_without_feature_has_no_confirm(): void {
 		[ $s ] = $this->shipment();
 		update_option( 'woocommerce_feature_cost_of_goods_sold_enabled', 'no' );
@@ -129,7 +166,7 @@ class CostFormTest extends WP_UnitTestCase {
 
 	public function test_preview_feature_off_shows_a_dash_not_none_for_a_product_with_a_cost(): void {
 		[ $s, $pid ] = $this->shipment();
-		wc_get_product( $pid )->set_cogs_value( 7.0 );
+
 		$product = wc_get_product( $pid );
 		$product->set_cogs_value( 7.0 );
 		$product->save();
