@@ -164,9 +164,6 @@ class RolloverJobTest extends WP_UnitTestCase {
 	public function test_idle_run_reads_once_and_writes_nothing_to_our_tables(): void {
 		global $wpdb;
 		$this->shipment( 5 );
-		if ( ! defined( 'SAVEQUERIES' ) ) {
-			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
-		}
 		$wpdb->queries = array();
 		RolloverJob::run();
 
