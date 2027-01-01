@@ -36,7 +36,7 @@ This plugin connects to no external services.
 * Reorder report under WooCommerce → Incoming Stock: products at or below their reorder point (or low stock threshold), paged, with stock, incoming and a suggested quantity.
 * "Download CSV" on the reorder report: every listed product, not only the current page. Text cells that spreadsheets could read as formulas are neutralised. The file goes to your browser only.
 * Apply landed cost: preview old and new cost per product, confirm, and WooCommerce's cost field is written once per line.
-* Fix: the landed cost preview no longer says "None" for a product's current cost while Cost of Goods Sold is off; it shows a dash.
+* Fix: the landed cost preview no longer says "None" for a product's current cost while Cost of Goods Sold is off; it shows a dash. The same goes for the weighted average: while Cost of Goods Sold is off it is listed with the dash and cannot be chosen.
 
 = 0.1.0 =
 * First release. Requires WooCommerce 11.2 or later. If WooCommerce is missing or too old, the plugin does nothing and says so on the Plugins screen.
