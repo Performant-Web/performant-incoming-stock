@@ -38,8 +38,7 @@ class PluginLoadsTest extends WP_UnitTestCase {
 	}
 
 	public function test_boot_registers_nothing_when_woocommerce_is_too_old() {
-		$booted = new \ReflectionProperty( Plugin::class, 'booted' );
-		$booted->setAccessible( true );
+		$booted = perfinc_accessible( new \ReflectionProperty( Plugin::class, 'booted' ) );
 		$booted->setValue( null, false );
 		$loaded_before = did_action( 'perfinc_loaded' );
 		// An earlier test booted the plugin in this process; clear what that boot registered.
